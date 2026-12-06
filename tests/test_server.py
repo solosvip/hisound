@@ -39,6 +39,35 @@ def make_library(root: Path):
     (b / '歌曲详情.json').write_text(json.dumps({'歌名': '乙', '音频文件': 'b.m4a', '封面文件': '封面.jpg', '音频时长秒数': 3.0}, ensure_ascii=False), encoding='utf-8')
 
 
+class StartupTest(unittest.TestCase):
+    def test_startup_does_not_wait_for_reverse_dns(self):
+        """标准库的 HTTPServer 绑好端口后会反查 127.0.0.1 的主机名，查完才开始监听。DNS 慢时服务迟迟打不开：
+        2026-12-06 GitHub 的 Mac 检查机上卡过 30 秒以上，端口一直是「已占用、没在听」。这里让反查睡 60 秒，服务仍要几秒内打开。"""
+        tmp = Path(tempfile.mkdtemp(prefix='hisound-dns-'))
+        (tmp / 'lib').mkdir()
+        port = free_port()
+        env = {**os.environ, 'HISOUND_LIBRARY': str(tmp / 'lib'), 'HISOUND_DATA': str(tmp / 'data'), 'HISOUND_PORT': str(port)}
+        slow_dns = ('import runpy, socket, time\n'
+                    'socket.getfqdn = lambda *a, **k: time.sleep(60)\n'
+                    'socket.gethostbyaddr = lambda *a, **k: time.sleep(60)\n'
+                    f'runpy.run_path({str(SERVER)!r}, run_name="__main__")\n')
+        proc = subprocess.Popen([sys.executable, '-I', '-c', slow_dns], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    socket.create_connection(('127.0.0.1', port), 0.2).close()
+                    return
+                except OSError:
+                    time.sleep(0.1)
+            self.fail('DNS 慢时服务 10 秒内没开始监听：启动时还在反查主机名')
+        finally:
+            proc.kill()
+            proc.wait(5)
+            proc.stderr.close()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
