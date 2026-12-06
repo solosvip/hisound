@@ -113,25 +113,49 @@ class MainGuardHookTest(unittest.TestCase):
         self.assertPass(self.hook(bash('gh api repos/acme/demo/branches/main/protection')), '只读的 gh api')
         self.assertPass(self.hook(bash('gh pr create --fill')), '开 PR')
 
-    def test_configured_commands_really_run(self):
-        """配置文件里写的命令串本身要能跑起来：命令写错（路径、变量名）的话，钩子会静默失效"""
-        payload = json.dumps({'cwd': self.repo.dir, 'tool_name': 'Bash', 'tool_input': {'command': 'git commit -m x'}})
+    def configured(self):
+        """两家配置里写的全部钩子命令：[(工具名, 事件, matcher, 命令串, 要补的环境变量)]"""
+        found = []
         for name, rel, env in [('Claude Code', '.claude/settings.json', {'CLAUDE_PROJECT_DIR': self.repo.dir}),
                                ('Codex', '.codex/hooks.json', {})]:
             with open(os.path.join(self.repo.dir, rel), encoding='utf-8') as handle:
-                config = json.load(handle)
-            entries = [entry for entry in config['hooks']['PreToolUse'] if entry.get('matcher') == 'Bash']
-            commands = [hook['command'] for entry in entries for hook in entry['hooks']]
+                hooks = json.load(handle)['hooks']
+            found += [(name, event, entry.get('matcher'), hook['command'], env)
+                      for event, entries in hooks.items() for entry in entries for hook in entry['hooks']]
+        return found
+
+    def test_configured_commands_really_run(self):
+        """配置文件里写的命令串本身要能跑起来：命令写错（路径、变量名）的话，钩子会静默失效"""
+        payload = json.dumps({'cwd': self.repo.dir, 'tool_name': 'Bash', 'tool_input': {'command': 'git commit -m x'}})
+        configured = self.configured()
+        for name in ('Claude Code', 'Codex'):
+            commands = [(c, env) for n, event, matcher, c, env in configured if n == name and (event, matcher) == ('PreToolUse', 'Bash')]
             for script in ('hook_main_guard.py', 'hook_commit_review.py'):
-                command = next((c for c in commands if script in c), None)
-                self.assertIsNotNone(command, f'{name} 的配置里要接上 {script}')
-            guard = next(c for c in commands if SCRIPT in c)
+                self.assertTrue(any(script in c for c, _ in commands), f'{name} 的配置里要接上 {script}')
+            guard, env = next((c, env) for c, env in commands if SCRIPT in c)
             result = run(['sh', '-c', guard], self.repo.dir, payload, env)
             self.assertEqual(result.returncode, 2, f'{name} 配置里的命令要真的能拦下 main 上的提交：{result.stderr}')
-        with open(os.path.join(self.repo.dir, '.claude/settings.json'), encoding='utf-8') as handle:
-            claude = json.load(handle)
-        start = [hook['command'] for entry in claude['hooks']['SessionStart'] for hook in entry['hooks']]
-        self.assertTrue(any('scripts/guard/session_start.py' in command for command in start), 'Claude Code 开会话要跑体检')
+        start = [c for n, event, _, c, _ in configured if (n, event) == ('Claude Code', 'SessionStart')]
+        self.assertTrue(any('scripts/guard/session_start.py' in c for c in start), 'Claude Code 开会话要跑体检')
+
+    def test_configured_commands_stand_aside_where_the_kit_is_not_installed(self):
+        """初始化分支合进 main 之前，切到 main 时 scripts/guard/ 整个不在，会话却已经按装了钩子的配置开着。
+        python3 找不到脚本时退出码正好是 2，Claude Code 当成「拦下」：会话里每条命令、连切回分支都会被拦死。
+        所以整个护栏文件夹不在时要放行；护栏装了、只缺某个脚本，照常报错，坏了要看得见。"""
+        payload = json.dumps({'cwd': self.repo.dir, 'tool_name': 'Bash', 'tool_input': {'command': 'git switch chore/project-init'}})
+        configured = self.configured()
+        guard_dir = os.path.join(self.repo.dir, 'scripts', 'guard')
+        away = os.path.join(self.temp, 'guard-away')
+        shutil.move(guard_dir, away)
+        for name, event, _, command, env in configured:
+            result = run(['sh', '-c', command], self.repo.dir, payload, env)
+            self.assertEqual(result.returncode, 0, f'{name} 的 {event} 钩子在没装护栏的分支上要放行：{result.stderr}')
+        shutil.move(away, guard_dir)
+        os.remove(os.path.join(guard_dir, SCRIPT))
+        for name, _, _, command, env in configured:
+            if SCRIPT in command:
+                result = run(['sh', '-c', command], self.repo.dir, payload, env)
+                self.assertNotEqual(result.returncode, 0, f'{name}：护栏装了却缺 {SCRIPT}，要报错，不能悄悄放行')
 
 
 if __name__ == '__main__':
