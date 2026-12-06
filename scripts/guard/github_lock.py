@@ -7,13 +7,16 @@
   python3 scripts/guard/github_lock.py --apply         按约定写回 GitHub（先打印要改什么，再改，改完读回来再核对一遍）
 
 !! --apply 是改 GitHub 设置的写操作：只在用户明确同意后，由 AI 或用户本人运行；运行前先用 --dry-run 给用户看预览。
-   它只发两个请求（仓库的合并设置、main 的保护），正文就是约定文件里的原样，不做约定之外的任何事。
+   它最多发两个请求（仓库的合并设置、main 的保护；约定不锁 main 时只发前一个），正文就是约定文件里的原样，
+   不做约定之外的任何事。
 
 为什么要它：锁在 GitHub 的服务器上，仓库里的文字和钩子都管不到它。仓库被转进免费组织、有人在网页上
 点掉了保护，main 的锁就悄悄没了，「main 只经 PR 改动」只剩 AI 自觉。所以每次开 Claude Code 会话
 （session_start.py）都只读核对一遍，同时核对本机 git 钩子已启用。
 以约定文件为准而不是「看着像锁了」：GitHub 上多出一条没登记的必过检查也算不一致，
 这样改锁的人必须同时改约定文件，而改约定文件要经 PR。
+免费账号下的私有仓库 GitHub 不让上锁：用户同意只靠本机钩子把关后，约定文件写 lockMain: false 和 lockMainNote，
+体检就只核对仓库设置和本机钩子，不再每次报「锁不对」。
 """
 from __future__ import annotations
 
@@ -73,6 +76,11 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def lock_main(config: dict) -> bool:
+    """约定要不要给 main 上锁。没写默认要锁；只有免费账号的私有仓库、经用户同意，才约定成不锁"""
+    return config.get('lockMain', True) is not False
+
+
 def unfilled_items(config: dict) -> List[str]:
     """约定文件里初始化时要按实际填、却还是占位的地方"""
     items = []
@@ -81,6 +89,10 @@ def unfilled_items(config: dict) -> List[str]:
         items.append(f'repo 还是占位「{repo}」，要填成 GitHub 上的「账号/仓库名」')
     if not isinstance(config.get('repoSettings', {}).get('private'), bool):
         items.append('repoSettings.private 还没按实际填（私有填 true，公开填 false，不带引号）')
+    if not isinstance(config.get('lockMain', True), bool):
+        items.append('lockMain 要填 true 或 false（不带引号）')
+    elif not lock_main(config) and not str(config.get('lockMainNote') or '').strip():
+        items.append('lockMain 是 false（不锁 main），lockMainNote 却没写哪天、谁同意的、为什么')
     return items
 
 
@@ -103,7 +115,9 @@ def compare_lock(config: dict, repo: Optional[dict], protection: Optional[dict],
         for key, want in config['repoSettings'].items():
             if repo.get(key) != want:
                 problems.append(f'{SETTING_NAMES.get(key, key)}：现在是{_show(repo.get(key))}，约定是{_show(want)}')
-        if protection is None:
+        if not lock_main(config):
+            pass                                                    # 约定不锁 main：只核对仓库设置和本机钩子
+        elif protection is None:
             problems.append(protection_note or f'{config["branch"]} 没有受保护（GitHub 上显示「未保护」）：谁都能直接改、强推、删除')
         else:
             problems.extend(_diff(config['protection'], protection, ''))
@@ -220,6 +234,8 @@ def fetch_live_state(config: dict, run_gh: RunGh = default_run_gh) -> dict:
         if repo['http'] == 404:
             return {'repo': None, 'protection': None, 'note': None}
         raise LockUnknown(_reason(repo))
+    if not lock_main(config):
+        return {'repo': repo['body'], 'protection': None, 'note': None}
     protection = _get_json(run_gh, f'repos/{config["repo"]}/branches/{config["branch"]}/protection')
     if protection['ok']:
         return {'repo': repo['body'], 'protection': protection['body'], 'note': None}
@@ -230,7 +246,8 @@ def fetch_live_state(config: dict, run_gh: RunGh = default_run_gh) -> dict:
         raise LockUnknown(f'远端还没有 {config["branch"]} 分支（第一次推送之后才能上锁、才能核对）')
     if protection['http'] == 403 and re.search(r'upgrade to github pro|make this repository public', text, re.I):
         note = (f'{config["branch"]} 没有上锁，也上不了锁：这是免费账号下的私有仓库，GitHub 不允许给它设分支保护'
-                '（要么升级 GitHub Pro / Team，要么把仓库改成公开，要么和用户商定不锁 main）')
+                '（要么升级 GitHub Pro / Team，要么把仓库改成公开，要么和用户商定不锁 main：'
+                '商定了就在约定文件里把 lockMain 改成 false，lockMainNote 写清哪天、谁同意的）')
         return {'repo': repo['body'], 'protection': None, 'note': note}
     raise LockUnknown(_reason(protection))
 
@@ -256,17 +273,17 @@ def _reason(result: dict) -> str:
 
 
 def apply_requests(config: dict) -> List[Tuple[str, str, dict]]:
-    """写回要发的请求：先仓库的合并设置，再 main 的保护。正文就是约定文件里的原样"""
-    return [
-        ('PATCH', f'repos/{config["repo"]}', config['repoSettings']),
-        ('PUT', f'repos/{config["repo"]}/branches/{config["branch"]}/protection', config['protection']),
-    ]
+    """写回要发的请求：先仓库的合并设置，再 main 的保护（约定不锁 main 时不发）。正文就是约定文件里的原样"""
+    requests = [('PATCH', f'repos/{config["repo"]}', config['repoSettings'])]
+    if lock_main(config):
+        requests.append(('PUT', f'repos/{config["repo"]}/branches/{config["branch"]}/protection', config['protection']))
+    return requests
 
 
 # ───────────── 流程：核对 / 写回 ─────────────
 
 def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Optional[Path] = None) -> Tuple[int, List[str]]:
-    """返回 (退出码, 内容)：0 一致 []；1 不对 [问题…]；2 没能核对 [原因]"""
+    """返回 (退出码, 内容)：0 一致 []（约定不锁 main 时是 [商定说明]）；1 不对 [问题…]；2 没能核对 [原因]"""
     try:
         config = load_config(config_path or root / 'scripts' / 'github' / 'main-protection.json')
         unfilled = unfilled_items(config)
@@ -283,10 +300,15 @@ def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Option
         return 2, [f'约定文件读不了：{error}']
     hooks_path = try_git(root, ['config', '--get', 'core.hooksPath'])
     problems = compare_lock(config, live['repo'], live['protection'], hooks_path, live['note'])
-    return (1, problems) if problems else (0, [])
+    if problems:
+        return 1, problems
+    return 0, [] if lock_main(config) else [str(config['lockMainNote']).strip()]
 
 
 def report(code: int, detail: List[str]) -> str:
+    if code == 0 and detail:
+        return (f'GitHub 锁体检：一致（按约定 main 不上锁：{detail[0]}；只允许普通合并；本机 git 钩子已启用）。'
+                'main 只靠本机钩子把关，照样不在 main 上提交、不推 main，走分支和 PR。')
     if code == 0:
         return 'GitHub 锁体检：一致（main 只能经 PR 改动、必须通过检查、管理员同样受限、禁止强推和删除；只允许普通合并；本机 git 钩子已启用）。'
     if code == 2:

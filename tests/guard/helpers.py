@@ -74,7 +74,7 @@ def copy_kit(target: str) -> None:
             shutil.copy2(str(src), str(dst))
     guard_json = Path(target) / GUARD / 'guard.json'
     guard_json.write_text(json.dumps(fixed_guard_raw(), ensure_ascii=False, indent=2), encoding='utf-8')
-    fill_protection_config(target, repo='OWNER/REPO', private='初始化时按实际填')
+    fill_protection_config(target, repo='OWNER/REPO', private='初始化时按实际填', lockMain=True, lockMainNote='')
 
 
 def run(args, cwd, input_text=None, env_extra=None):
@@ -243,11 +243,12 @@ def make_fake_gh(directory):
     return read_calls
 
 
-def fill_protection_config(repo_dir, repo='acme/demo', private=True):
-    """把临时仓库里那份约定文件的占位填上（初始化时会做的事）"""
+def fill_protection_config(repo_dir, repo='acme/demo', private=True, **top_level):
+    """把临时仓库里那份约定文件的占位填上（初始化时会做的事）；top_level 是要一并改的顶层字段，比如 lockMain"""
     path = Path(repo_dir) / 'scripts' / 'github' / 'main-protection.json'
     config = json.loads(path.read_text(encoding='utf-8'))
     config['repo'] = repo
     config['repoSettings']['private'] = private
+    config.update(top_level)
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
     return config

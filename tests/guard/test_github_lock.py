@@ -1,7 +1,8 @@
 """GitHub 锁核对：核对逻辑是纯函数，用 GitHub 真实返回的样子做夹具；命令行用假的 gh 整条跑，不联网。
 
 防的问题：锁丢了或被改弱（保护没了、管理员能绕过、允许强推删除、允许压缩合并、仓库被转走、本机钩子没启用）
-却没人发现；约定本身被悄悄放松；核对时误发写请求；必过检查的名字和检查流程对不上，PR 永远合不进去。
+却没人发现；约定本身被悄悄放松；核对时误发写请求；必过检查的名字和检查流程对不上，PR 永远合不进去；
+免费账号的私有仓库商定了不锁 main，体检却每次报「锁不对」，AI 照提示永远不合并。
 """
 import copy
 import json
@@ -20,6 +21,8 @@ KIT_CONFIG = json.loads((KIT_ROOT / 'scripts' / 'github' / 'main-protection.json
 CONFIG = copy.deepcopy(KIT_CONFIG)
 CONFIG['repo'] = 'acme/demo'
 CONFIG['repoSettings']['private'] = True
+CONFIG.update(lockMain=True, lockMainNote='')       # 套件测试不读项目自己填的值
+NO_LOCK = dict(CONFIG, lockMain=False, lockMainNote='2026-12-06 用户同意：免费账号的私有仓库上不了锁，只靠本机钩子')
 
 
 class BaselineTest(unittest.TestCase):
@@ -37,11 +40,17 @@ class BaselineTest(unittest.TestCase):
         self.assertIs(settings['allow_squash_merge'], False, '合并不压缩：回退才能细到某一次提交')
         self.assertIs(settings['allow_rebase_merge'], False)
         self.assertIs(settings['delete_branch_on_merge'], True)
+        if KIT_CONFIG.get('lockMain', True) is not True:
+            self.assertIs(settings['private'], True, '只有免费账号的私有仓库（GitHub 不让上锁）才能约定不锁 main')
+            self.assertTrue(str(KIT_CONFIG.get('lockMainNote') or '').strip(), '约定不锁 main，要写清哪天、谁同意的')
 
     def test_placeholders_are_reported_until_filled(self):
         self.assertEqual(len(unfilled_items({'repo': 'OWNER/REPO', 'repoSettings': {'private': '按实际填'}})), 2)
         self.assertEqual(unfilled_items(CONFIG), [])
         self.assertEqual(len(unfilled_items(dict(CONFIG, repo='不带斜杠'))), 1)
+        self.assertEqual(unfilled_items(NO_LOCK), [])
+        self.assertIn('lockMainNote', unfilled_items(dict(NO_LOCK, lockMainNote=' '))[0], '不锁 main 却没写谁同意的')
+        self.assertIn('true 或 false', unfilled_items(dict(CONFIG, lockMain='否'))[0])
 
     def test_required_check_matches_the_workflow(self):
         workflow = (KIT_ROOT / '.github' / 'workflows' / 'check.yml').read_text(encoding='utf-8')
@@ -109,6 +118,11 @@ class CompareTest(unittest.TestCase):
         found = self.problems(protection=None, note='上不了锁：免费账号下的私有仓库')
         self.assertEqual(found, ['上不了锁：免费账号下的私有仓库'])
 
+    def test_agreed_no_lock_checks_only_settings_and_hooks(self):
+        self.assertEqual(compare_lock(NO_LOCK, REPO_FIXTURE, None, '.githooks'), [], '商定不锁时，main 没保护不算问题')
+        drift = compare_lock(NO_LOCK, dict(REPO_FIXTURE, allow_squash_merge=True), None, None)
+        self.assertEqual(len(drift), 2, '仓库设置和本机钩子照样要核对')
+
 
 class FetchTest(unittest.TestCase):
     def fake(self, responses):
@@ -135,6 +149,11 @@ class FetchTest(unittest.TestCase):
         self.assertIn('免费账号', fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': upgrade})[0])['note'])
         with self.assertRaisesRegex(LockUnknown, '第一次推送'):
             fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': (1, '', 'gh: Branch not found (HTTP 404)')})[0])
+        self.assertIn('lockMain', fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': upgrade})[0])['note'],
+                      '上不了锁时要说清商定不锁怎么写')
+        run_gh, calls = self.fake({'repo': ok_repo, 'protection': upgrade})
+        self.assertIsNone(fetch_live_state(NO_LOCK, run_gh)['protection'])
+        self.assertEqual(calls, [['api', 'repos/acme/demo']], '商定不锁 main 时不去读 main 的保护')
         with self.assertRaisesRegex(LockUnknown, 'gh auth status'):
             fetch_live_state(CONFIG, self.fake({'repo': (4, '', 'To get started with GitHub CLI, please run:  gh auth login'),
                                                 'protection': (4, '', '')})[0])
@@ -145,6 +164,7 @@ class FetchTest(unittest.TestCase):
                          [('PATCH', 'repos/acme/demo'), ('PUT', 'repos/acme/demo/branches/main/protection')])
         self.assertEqual(requests[0][2], CONFIG['repoSettings'])
         self.assertEqual(requests[1][2], CONFIG['protection'])
+        self.assertEqual([method for method, _, _ in apply_requests(NO_LOCK)], ['PATCH'], '商定不锁 main 时不碰 main 的保护')
 
 
 class CommandLineTest(unittest.TestCase):
@@ -200,6 +220,16 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('还没填好', unfilled.stderr)
         self.assertEqual(self.calls(), [], '约定没填好、没有远端时不去问 GitHub')
 
+    def test_agreed_no_lock_is_consistent_not_a_warning(self):
+        fill_protection_config(self.repo.dir, lockMain=False, lockMainNote='2026-12-06 用户同意只靠本机钩子')
+        result = self.lock('upgrade')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('按约定 main 不上锁：2026-12-06 用户同意只靠本机钩子', result.stdout)
+        self.assertNotIn('不要合并', result.stdout + result.stderr, '商定过的事不能每次开会话都拦着不让合并')
+        dry = self.lock('upgrade', '--apply', '--dry-run')
+        self.assertIn('PATCH repos/acme/demo', dry.stdout)
+        self.assertNotIn('/protection', dry.stdout)
+
     def test_apply_dry_run_sends_nothing(self):
         dry = self.lock('ok', '--apply', '--dry-run')
         self.assertEqual(dry.returncode, 0, dry.stderr)
@@ -211,6 +241,7 @@ class CommandLineTest(unittest.TestCase):
 
     def test_report_texts(self):
         self.assertIn('一致', github_lock.report(0, []))
+        self.assertIn('按约定 main 不上锁：用户同意', github_lock.report(0, ['用户同意']))
         self.assertIn('没能核对（没网）', github_lock.report(2, ['没网']))
         warning = github_lock.report(1, ['允许强推：现在是是，约定是否'])
         self.assertTrue(warning.startswith('⚠'))

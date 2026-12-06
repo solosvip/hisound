@@ -7,6 +7,10 @@
   "字段说明": {
     "repo": "GitHub 上的「账号/仓库名」，比如 someone/my-project",
     "branch": "受保护的主线分支",
+    "lockMain / lockMainNote": [
+      "要不要给 main 上锁，默认 true。只有免费账号下的私有仓库（GitHub 不让上锁）、并且用户同意只靠本机钩子把关时，才改成 false，",
+      "同时在 lockMainNote 写清哪天、谁同意的、为什么；这时体检只核对仓库设置和本机钩子，--apply 也不碰 main 的保护"
+    ],
     "protection.required_status_checks": [
       "必须通过的检查：check 是 .github/workflows/check.yml 里检查任务的名字（两边必须一致，scripts/check.py 会核对），",
       "app_id 15368 表示它来自 GitHub Actions；strict 表示合并前分支必须先同步最新 main"
@@ -18,6 +22,8 @@
   },
   "repo": "solosvip/hisound",
   "branch": "main",
+  "lockMain": true,
+  "lockMainNote": "",
   "protection": {
     "required_status_checks": {
       "strict": true,
