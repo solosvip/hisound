@@ -33,6 +33,15 @@ class CommandParsingTest(unittest.TestCase):
         self.assertEqual((heredoc.commit_dirs, heredoc.staging_dirs, heredoc.bypasses_staging), (['/repo'], [], False))
         self.assertEqual(analyze_commit('cd "$X" && git commit -m x', '/repo').commit_dirs, [None])
 
+    def test_redirections_are_not_paths(self):
+        # 2026-12-06 hisound：`git commit -q -F m.txt 2>&1 | head -3` 被误判成「commit 后面写了文件路径」（把 2> 当成路径）
+        for command in ['git commit -q -F m.txt 2>&1 | head -3', 'git commit -m x > out.log', 'git commit -m x 2>/dev/null',
+                        'git commit -m x &> log', 'git commit -m x >>log 2>&1', 'git commit -m x 1>&2', 'git commit -m "a > b"',
+                        'git commit -F - <<< "说明"']:
+            with self.subTest(command=command):
+                self.assertFalse(analyze_commit(command, '/repo').bypasses_staging)
+        self.assertTrue(analyze_commit('git commit -m x src/a.py 2>&1', '/repo').bypasses_staging, '真带了路径照样拦')
+
 
 class CommitReviewHookTest(unittest.TestCase):
     def setUp(self):

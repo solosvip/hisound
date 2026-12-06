@@ -79,6 +79,7 @@ class MainCommitTest(unittest.TestCase):
             'git cherry-pick abc', 'git revert HEAD', 'git push', 'git push origin feat/x', 'git push -u origin feat/x',
             'git push -u origin HEAD', 'git push origin HEAD', 'git push --force origin feat/x', 'git push --delete origin feat/x',
             'git push -o ci.skip origin feat/x', 'git switch main && git pull --ff-only',
+            'git push -u origin feat/x 2>&1 | tail -3', 'git push origin feat/x > push.log 2>&1',
         ]:
             with self.subTest(command=command):
                 self.assertIsNone(kind_of(command, 'feat/x'))
@@ -105,7 +106,7 @@ class MainPushTest(unittest.TestCase):
             'git push --force-with-lease=main:abc origin main', 'git push origin --delete main', 'git push origin :main',
             'git push --all', 'git push origin --mirror', "git push origin 'refs/heads/*:refs/heads/*'", 'git push --no-verify origin main',
             'git push -o ci.skip origin main', 'git push origin feat/x main', 'bash -c "git push origin main"',
-            f'git -C {REPO} push origin main', f'cd {REPO} && git push origin main',
+            f'git -C {REPO} push origin main', f'cd {REPO} && git push origin main', 'git push origin main 2>&1 | tail -3',
         ]:
             with self.subTest(command=command):
                 verdict = judge_command(command, FakeEnv('feat/x'))
@@ -113,7 +114,7 @@ class MainPushTest(unittest.TestCase):
                 self.assertIn('gh pr create', verdict.message, '拦下时要告诉 AI 怎么做：推分支、开 PR')
 
     def test_push_without_target_while_on_main_is_blocked(self):
-        for command in ['git push', 'git push origin', 'git push -u origin HEAD', 'git push origin HEAD']:
+        for command in ['git push', 'git push origin', 'git push -u origin HEAD', 'git push origin HEAD', 'git push 2>&1 | tail -3']:
             with self.subTest(command=command):
                 self.assertEqual(kind_of(command, 'main'), 'main-push')
 

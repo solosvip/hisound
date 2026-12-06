@@ -151,21 +151,26 @@ def _parse_git_call(tokens: List[str], cwd: Optional[str]) -> Optional[Call]:
 
 
 def split_segments(text: str) -> List[List[str]]:
-    """按 shell 规则切成若干段，每段是一个词列表。只处理钩子关心的写法：引号、反斜杠、分隔符、heredoc"""
+    """按 shell 规则切成若干段，每段是一个词列表。只处理钩子关心的写法：引号、反斜杠、分隔符、heredoc、重定向"""
     segments: List[List[str]] = []
     words: List[str] = []
     word: Optional[str] = None
     heredocs: List[tuple] = []
+    drop_next = False  # 重定向的目标（> 后面的文件名、2>&1 里的 1）不是命令的参数，读完就扔
 
     def end_word():
-        nonlocal word
+        nonlocal word, drop_next
         if word is not None:
-            words.append(word)
+            if drop_next:
+                drop_next = False
+            else:
+                words.append(word)
         word = None
 
     def end_segment():
-        nonlocal words
+        nonlocal words, drop_next
         end_word()
+        drop_next = False
         if words:
             segments.append(words)
         words = []
@@ -199,11 +204,19 @@ def split_segments(text: str) -> List[List[str]]:
             end_segment()
             i = _skip_heredoc_bodies(text, i + 1, heredocs) - 1
             heredocs = []
-        elif ch in ';|&()':
-            end_segment()
         elif ch == '<' and text[i + 1:i + 2] == '<' and text[i + 2:i + 3] != '<':
             end_word()
             i = _read_heredoc_delimiter(text, i + 2, heredocs) - 1
+        elif ch in '<>' or text[i:i + 2] == '&>':
+            # 重定向：> 文件、>> 文件、2>&1、&> 文件、< 文件、<<< 字符串。前面的文件描述符编号和后面的目标都不算参数
+            if ch != '&' and word is not None and word.isdigit():
+                word = None
+            end_word()
+            while i + 1 < n and text[i + 1] in '<>&|':
+                i += 1
+            drop_next = True
+        elif ch in ';|&()':
+            end_segment()
         elif ch in ' \t':
             end_word()
         else:
