@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 SERVER = Path(__file__).resolve().parent.parent / 'server' / 'server.py'
+STARTUP_SECONDS = 30
 
 
 def free_port():
@@ -49,8 +50,9 @@ class ServerTest(unittest.TestCase):
         cls.port = free_port()
         env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
         cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        last_error = None
-        for _ in range(100):
+        # 本机半秒内就起来；GitHub 的 Mac 检查机跑完前面上百条测试后，偶尔要十几秒，所以等到 30 秒
+        last_error, deadline = None, time.monotonic() + STARTUP_SECONDS
+        while time.monotonic() < deadline:
             try:
                 socket.create_connection(('127.0.0.1', cls.port), 0.2).close()
                 return
@@ -61,8 +63,9 @@ class ServerTest(unittest.TestCase):
         cls.proc.kill()
         state = '还在运行' if code is None else f'已退出（退出码 {code}）'
         opened = len(os.listdir('/dev/fd')) if os.path.isdir('/dev/fd') else '读不到'
-        raise RuntimeError(f'服务没有在 10 秒内启动（服务进程{state}；最后一次连接错误：{last_error!r}；本进程打开的文件数：{opened}）：'
-                           + cls.proc.stderr.read().decode(errors='replace'))
+        busy = subprocess.run(['sh', '-c', 'ps -axo pcpu,etime,comm | sort -nr | head -5'], capture_output=True, text=True).stdout
+        raise RuntimeError(f'服务没有在 {STARTUP_SECONDS} 秒内启动（服务进程{state}；最后一次连接错误：{last_error!r}；'
+                           f'本进程打开的文件数：{opened}；最占 CPU 的进程：\n{busy}）：' + cls.proc.stderr.read().decode(errors='replace'))
 
     @classmethod
     def tearDownClass(cls):
