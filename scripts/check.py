@@ -78,7 +78,7 @@ def check_rules(files):
 
 def check_tests():
     r = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=ROOT, capture_output=True, text=True)
-    tail = (r.stderr or r.stdout).strip().splitlines()[-12:]
+    tail = (r.stderr or r.stdout).strip().splitlines()[-80:]               # 失败时要看到是哪条测试、为什么，所以多留一些行
     ran = next((l for l in tail if l.startswith('Ran ')), '')
     return ([] if r.returncode == 0 else ['自动测试没通过：\n    ' + '\n    '.join(tail)]), ([ran] if ran and r.returncode == 0 else [])
 

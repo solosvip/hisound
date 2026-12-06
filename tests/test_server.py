@@ -120,6 +120,29 @@ class ServerTest(unittest.TestCase):
     def test_star_unknown_song_is_404(self):
         self.assertEqual(self.call('POST', '/api/star', {'id': '不存在', 'on': True}, {'Origin': self.origin})[0], 404)
 
+    def test_star_works_on_fresh_install_without_data_dir(self):
+        # 全新克隆、还没生成过任何缓存时 data/ 不存在；以前第一次点星标会让服务断开连接
+        data = self.tmp / 'data'
+        shutil.rmtree(data, ignore_errors=True)
+        code, _, body = self.call('POST', '/api/star', {'id': '甲', 'on': True}, {'Origin': self.origin})
+        self.assertEqual(code, 200)
+        self.assertIn('甲', json.loads(body)['stars'])
+        self.assertTrue((data / 'state.json').is_file())
+        self.call('POST', '/api/star', {'id': '甲', 'on': False}, {'Origin': self.origin})
+
+    def test_unexpected_error_returns_500_json_instead_of_disconnecting(self):
+        # 数据目录的位置被一个普通文件占住，星标存不进去：服务要明确回一个错误，而不是直接断开连接
+        data = self.tmp / 'data'
+        shutil.rmtree(data, ignore_errors=True)
+        data.write_text('不是文件夹')
+        try:
+            code, h, body = self.call('POST', '/api/star', {'id': '甲', 'on': True}, {'Origin': self.origin})
+            self.assertEqual(code, 500)
+            self.assertTrue(h['Content-Type'].startswith('application/json'))
+            self.assertFalse(json.loads(body)['ok'])
+        finally:
+            data.unlink()
+
     @unittest.skipUnless(shutil.which('ffmpeg'), '需要 ffmpeg')
     def test_peaks_are_120_values_in_range(self):
         code, _, data = self.call('GET', '/api/peaks/甲')
