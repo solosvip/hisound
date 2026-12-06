@@ -156,7 +156,7 @@ class AskTest(unittest.TestCase):
         self.assertEqual(self.call('POST', f'/p/{NAME}/api/submit', {}, self.origin)[0], 200)
         r = self.cli('wait', NAME, '--timeout', '5')
         self.assertEqual(r.returncode, 0)
-        self.assertIn('选了 B（按歌名拼音排）；补充：第一行 / 第二行', r.stdout)
+        self.assertIn('选了 B（按金额从大到小）；补充：第一行 / 第二行', r.stdout)
         self.assertIn('没通过；用户写：滚到底卡了一下', r.stdout)
         self.assertIn('未答（不答按：按推荐 A 做）', r.stdout)
         self.assertEqual(self.cli('wait', NAME, '--timeout', '1').returncode, 3)              # 同一次交出不重复叫醒
