@@ -108,7 +108,7 @@ def check_project_commands():
         found, _ = run_command(name, command)
         errors += found
     if not PROJECT_CHECKS:
-        notes.append('还没有配置（在 scripts/check.py 的 PROJECT_CHECKS 里加）')
+        notes.append('没有（tests/ 下的 unittest 在「测试」一项里跑；有别的测试命令再加进 scripts/check.py 的 PROJECT_CHECKS）')
     return errors, notes
 
 
