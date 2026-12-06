@@ -18,6 +18,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # 要拿到基准提交，才能比「改前 → 改后」
+      - name: 关掉 Spotlight 索引（只在 Mac 检查机上）
+        # 测试会建上百个临时仓库，Spotlight 跟着索引，抢走磁盘和 CPU，要等服务启动的测试会超时
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off
       - name: 全部检查
         env:
           # PR：和目标分支比；推 main：和推之前的 main 比（新仓库第一次推送时是全 0，check.py 当作没给）

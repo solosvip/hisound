@@ -34,8 +34,6 @@ class SessionStartTest(unittest.TestCase):
         return self.repo.run(['git', 'config', '--get', 'core.hooksPath']).stdout.strip()
 
     def test_enables_git_hooks_and_reports_missing_gh(self):
-        # 约定文件先放回占位：复制进来的是所在项目那份，初始化过的项目已经填好了
-        fill_protection_config(self.repo.dir, repo='OWNER/REPO')
         out = self.start()
         self.assertEqual(self.hooks_path(), '.githooks', '没启用就启用')
         self.assertIn('已启用', out)

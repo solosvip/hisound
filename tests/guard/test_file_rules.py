@@ -10,10 +10,10 @@ import unittest
 import guard_config
 from file_lines import (Change, collect_changes, count_lines, describe_change, exempt_paths, files_over_limit,
                         find_violations, new_files_over_soft_line, resolve_base)
-from .helpers import TempRepo, make_temp_dir
+from .helpers import TempRepo, fixed_guard_config, fixed_guard_raw, make_temp_dir
 from line_width import find_wide_lines, is_too_wide, line_width, parse_added_lines
 
-CONFIG = guard_config.load()
+CONFIG = fixed_guard_config()
 
 
 def wide(n, unit='word '):
@@ -82,7 +82,7 @@ class PureRulesTest(unittest.TestCase):
         for path in ['docs/说明.md', 'node_modules/pkg/index.js', 'web/node_modules/x.js', '项目测试文件/试验.py', 'Makefile']:
             with self.subTest(path=path):
                 self.assertFalse(CONFIG.is_source(path))
-        raw = guard_config.default_raw()
+        raw = fixed_guard_raw()
         raw['skip_paths']['值'] = ['vendor/', 'src/generated/*.js', 'build.sh']
         custom = guard_config.from_dict(raw)
         for path in ['vendor/lib/a.py', 'src/generated/deep/x.js', 'build.sh']:

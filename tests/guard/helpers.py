@@ -30,11 +30,40 @@ ENV = dict(
 
 
 def make_temp_dir(prefix: str) -> str:
-    # macOS 的临时目录是 /var → /private/var 的链接；取真实路径，钩子比路径时才对得上
-    return os.path.realpath(tempfile.mkdtemp(prefix=prefix))
+    # macOS 的临时目录是 /var → /private/var 的链接；取真实路径，钩子比路径时才对得上。
+    # 文件夹名以 .noindex 结尾，Spotlight 就不去索引：测试建的上百个临时仓库会让它抢走磁盘和 CPU，别的测试跟着变慢
+    return os.path.realpath(tempfile.mkdtemp(prefix=prefix, suffix='.noindex'))
+
+
+# 测试用的固定配置。项目会按自己的语言调 guard.json（去掉 .py、清空界面扩展名、改文档地图），
+# 也会把约定文件填成自己的仓库；测试一律用这里的值，项目怎么调都不会让套件测试变红。
+FIXED_GUARD_VALUES = {
+    'source_extensions': ['.py', '.js', '.css', '.html', '.swift'],
+    'ui_extensions': ['.html', '.css', '.swift'],
+    'skip_paths': [],
+    'doc_extensions': ['.md', '.txt', '.rst', '.pdf', '.docx'],
+    'doc_map': ['README\\.md', 'AGENTS\\.md', 'CONTEXT\\.md', 'DESIGN\\.md', 'todolist\\.md', 'docs/adr/.+\\.md', 'docs/agents/.+',
+                'docs/规格与工单/.+\\.md', 'docs/验收/.+', 'docs/事故档案\\.md', 'docs/安全清单\\.md', '\\.github/.+\\.md'],
+    'not_doc_paths': ['(.*/)?requirements[^/]*\\.txt', '(.*/)?constraints[^/]*\\.txt', '(.*/)?CMakeLists\\.txt', '(.*/)?robots\\.txt'],
+    'line_limit': 900,
+    'shrink_only_from': 500,
+    'line_width': 160,
+    'exchange_dir': '项目测试文件',
+}
+
+
+def fixed_guard_raw() -> dict:
+    return {key: {'说明': '测试用的固定值', '值': list(value) if isinstance(value, list) else value}
+            for key, value in FIXED_GUARD_VALUES.items()}
+
+
+def fixed_guard_config():
+    import guard_config  # scripts/guard 已由 tests/guard/__init__.py 放进模块搜索路径
+    return guard_config.from_dict(fixed_guard_raw())
 
 
 def copy_kit(target: str) -> None:
+    """把护栏复制进临时仓库，配置换成测试用的固定值，约定文件放回占位（要填的测试自己调 fill_protection_config）"""
     for rel in KIT_PATHS:
         src = KIT_ROOT / rel
         dst = Path(target) / rel
@@ -43,6 +72,9 @@ def copy_kit(target: str) -> None:
         elif src.is_file():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(str(src), str(dst))
+    guard_json = Path(target) / GUARD / 'guard.json'
+    guard_json.write_text(json.dumps(fixed_guard_raw(), ensure_ascii=False, indent=2), encoding='utf-8')
+    fill_protection_config(target, repo='OWNER/REPO', private='初始化时按实际填')
 
 
 def run(args, cwd, input_text=None, env_extra=None):

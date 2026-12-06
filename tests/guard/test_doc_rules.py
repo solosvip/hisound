@@ -9,15 +9,15 @@ import unittest
 
 import guard_config
 from doc_rules import AGENTS_LIMIT, rule_file_problems, unregistered_docs
-from .helpers import KIT_ROOT
+from .helpers import KIT_ROOT, fixed_guard_config
 
-CONFIG = guard_config.load()
+CONFIG = fixed_guard_config()
 
 
 class DocMapTest(unittest.TestCase):
     def test_registered_documents_pass(self):
         paths = [
-            'README.md', 'AGENTS.md', 'CONTEXT.md', 'DESIGN.md', 'todolist.md', '版本管理.md', 'docs/adr/0001-选型.md',
+            'README.md', 'AGENTS.md', 'CONTEXT.md', 'DESIGN.md', 'todolist.md', 'docs/adr/0001-选型.md',
             'docs/agents/钩子登记册.md', 'docs/agents/钩子触发日志.log', 'docs/规格与工单/001-登录.md', 'docs/验收/2026-12-01.pdf',
             'docs/事故档案.md', 'docs/安全清单.md', '.github/pull_request_template.md',
         ]
