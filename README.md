@@ -66,7 +66,20 @@ python3 -I server/server.py /path/to/your/library
 python3 scripts/check.py
 ```
 
-一条命令跑全部检查：文件行数、文档登记、规则文件、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上会自动跑同一条命令（`.github/workflows/check.yml`）。
+一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
+
+本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
+
+## 问答台
+
+开发中要维护者拍板的事、要比的设计方案、要亲手验收的项目，AI 都做成本机网页：
+
+```bash
+python3 scripts/ask/ask.py open <页名>   # 打印本机和手机（Tailscale）地址
+python3 scripts/ask/ask.py wait <页名>   # 等维护者点「交给 AI」，然后打印答案
+```
+
+页面放在 `项目测试文件/交换区/问答台/<页名>/`（不进仓库），写法照 `scripts/ask/example.json`。
 
 ## 隐私
 
