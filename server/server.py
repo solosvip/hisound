@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import traceback
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -86,6 +87,7 @@ def load_state():
 
 
 def save_state(s):
+    STATE.parent.mkdir(parents=True, exist_ok=True)                # 全新安装时 data/ 还不存在
     tmp = STATE.with_suffix('.tmp')
     tmp.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding='utf-8')
     os.replace(tmp, STATE)                                          # 原子替换，写到一半断电也不会留下半个文件
@@ -174,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def _send(self, code, body=b'', ctype='application/json; charset=utf-8', extra=None, cache='no-store'):
+        self._replied = True
         self.send_response(code)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
@@ -190,44 +193,61 @@ class Handler(BaseHTTPRequestHandler):
     def _host_ok(self):
         return (self.headers.get('Host') or '') in HOSTS            # 挡掉 DNS 重绑定
 
-    def do_HEAD(self):
-        self.do_GET()
-
-    def do_GET(self):
+    def _guard(self, handle):
+        """处理一个请求；没预料到的错误记进服务日志并回 500，不让连接一声不响地断掉。"""
+        self._replied = False
         try:
-            if not self._host_ok():
-                return self._send(403, b'forbidden', 'text/plain')
-            path = self.path.split('?', 1)[0]
-            if path in ('/', '/index.html'):
-                return self._send(200, (ROOT / 'web' / 'index.html').read_bytes(), 'text/html; charset=utf-8')
-            if path == '/api/songs':
-                songs = songs_cached(force=True)
-                total_dur = sum(s['dur'] for s in songs.values())
-                public = [{k: v for k, v in s.items() if not k.startswith('_')} for s in songs.values()]
-                return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
-                                        'stars': load_state()['stars']})
-            if path.startswith('/api/peaks/'):
-                song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
-                if not song:
-                    return self._send(404, b'not found', 'text/plain')
-                return self._send(200, json.dumps(peaks_for(song)).encode(), cache='private, max-age=3600')
-            for prefix in ('/audio/', '/thumb/', '/cover/'):
-                if path.startswith(prefix):
-                    song = songs_cached().get(unquote(path[len(prefix):]))
-                    if not song:
-                        return self._send(404, b'not found', 'text/plain')
-                    if prefix == '/audio/':
-                        return self._audio(song['_audio'])
-                    if prefix == '/thumb/':
-                        f, ct = thumb_for(song)
-                    else:
-                        f, ct = song['_cover'], ('image/png' if song['_cover'] and song['_cover'].suffix.lower() == '.png' else 'image/jpeg')
-                    if not f:
-                        return self._send(404, b'no cover', 'text/plain')
-                    return self._send(200, f.read_bytes(), ct, cache='private, max-age=3600')
-            return self._send(404, b'not found', 'text/plain')
+            handle()
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except Exception:
+            traceback.print_exc()
+            if self._replied:
+                self.close_connection = True                        # 已经开始回了，只能断开
+            else:
+                self._json(500, {'ok': False, 'error': '服务出错了，详情见服务日志'})
+
+    def do_HEAD(self):
+        self._guard(self._get)
+
+    def do_GET(self):
+        self._guard(self._get)
+
+    def do_POST(self):
+        self._guard(self._post)
+
+    def _get(self):
+        if not self._host_ok():
+            return self._send(403, b'forbidden', 'text/plain')
+        path = self.path.split('?', 1)[0]
+        if path in ('/', '/index.html'):
+            return self._send(200, (ROOT / 'web' / 'index.html').read_bytes(), 'text/html; charset=utf-8')
+        if path == '/api/songs':
+            songs = songs_cached(force=True)
+            total_dur = sum(s['dur'] for s in songs.values())
+            public = [{k: v for k, v in s.items() if not k.startswith('_')} for s in songs.values()]
+            return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
+                                    'stars': load_state()['stars']})
+        if path.startswith('/api/peaks/'):
+            song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
+            if not song:
+                return self._send(404, b'not found', 'text/plain')
+            return self._send(200, json.dumps(peaks_for(song)).encode(), cache='private, max-age=3600')
+        for prefix in ('/audio/', '/thumb/', '/cover/'):
+            if path.startswith(prefix):
+                song = songs_cached().get(unquote(path[len(prefix):]))
+                if not song:
+                    return self._send(404, b'not found', 'text/plain')
+                if prefix == '/audio/':
+                    return self._audio(song['_audio'])
+                if prefix == '/thumb/':
+                    f, ct = thumb_for(song)
+                else:
+                    f, ct = song['_cover'], ('image/png' if song['_cover'] and song['_cover'].suffix.lower() == '.png' else 'image/jpeg')
+                if not f:
+                    return self._send(404, b'no cover', 'text/plain')
+                return self._send(200, f.read_bytes(), ct, cache='private, max-age=3600')
+        return self._send(404, b'not found', 'text/plain')
 
     def _audio(self, f):
         size = f.stat().st_size
@@ -247,6 +267,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(416, b'', 'text/plain', {'Content-Range': f'bytes */{size}'})
             code = 206
         length = end - start + 1
+        self._replied = True
         self.send_response(code)
         self.send_header('Content-Type', 'audio/mp4')
         self.send_header('Accept-Ranges', 'bytes')
@@ -267,39 +288,36 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 left -= len(chunk)
 
-    def do_POST(self):
+    def _post(self):
+        path = self.path.split('?', 1)[0]
+        if not self._host_ok() or path not in ('/api/star', '/api/reveal') or (self.headers.get('Origin') or '') not in ORIGINS:
+            return self._send(403, b'forbidden', 'text/plain')
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0 or n > MAX_BODY:
+            return self._json(413, {'ok': False, 'error': '内容大小不对'})
         try:
-            path = self.path.split('?', 1)[0]
-            if not self._host_ok() or path not in ('/api/star', '/api/reveal') or (self.headers.get('Origin') or '') not in ORIGINS:
-                return self._send(403, b'forbidden', 'text/plain')
-            n = int(self.headers.get('Content-Length') or 0)
-            if n <= 0 or n > MAX_BODY:
-                return self._json(413, {'ok': False, 'error': '内容大小不对'})
-            try:
-                body = json.loads(self.rfile.read(n).decode('utf-8'))
-                assert isinstance(body, dict)
-            except (ValueError, AssertionError):
-                return self._json(400, {'ok': False, 'error': '不是有效的 JSON'})
-            raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
-            known = songs_cached()
-            ids = [str(i) for i in raw_ids[:200] if str(i) in known]
-            if not ids:
-                return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
-            if path == '/api/star':
-                with _state_lock:
-                    st = load_state()
-                    for i in ids:
-                        if body.get('on'):
-                            st['stars'][i] = datetime.now().timestamp()
-                        else:
-                            st['stars'].pop(i, None)
-                    save_state(st)
-                return self._json(200, {'ok': True, 'stars': st['stars']})
-            # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
-            r = subprocess.run(['/usr/bin/open', '-R'] + [str(known[i]['_audio']) for i in ids[:50]], capture_output=True, timeout=15)
-            return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+            body = json.loads(self.rfile.read(n).decode('utf-8'))
+            assert isinstance(body, dict)
+        except (ValueError, AssertionError):
+            return self._json(400, {'ok': False, 'error': '不是有效的 JSON'})
+        raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
+        known = songs_cached()
+        ids = [str(i) for i in raw_ids[:200] if str(i) in known]
+        if not ids:
+            return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
+        if path == '/api/star':
+            with _state_lock:
+                st = load_state()
+                for i in ids:
+                    if body.get('on'):
+                        st['stars'][i] = datetime.now().timestamp()
+                    else:
+                        st['stars'].pop(i, None)
+                save_state(st)
+            return self._json(200, {'ok': True, 'stars': st['stars']})
+        # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
+        r = subprocess.run(['/usr/bin/open', '-R'] + [str(known[i]['_audio']) for i in ids[:50]], capture_output=True, timeout=15)
+        return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})
 
 
 def main():
