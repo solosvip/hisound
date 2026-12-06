@@ -88,8 +88,7 @@ def check_lock_contract():
     workflow = github_lock.WORKFLOW_PATH
     text = workflow.read_text(encoding='utf-8') if workflow.is_file() else None
     errors = github_lock.contract_problems(config, text)
-    notes = [f'scripts/github/main-protection.json 还没填好：{item}' for item in github_lock.unfilled_items(config)]
-    return errors, notes
+    return errors, github_lock.contract_notes(config)
 
 
 def run_command(name, command):

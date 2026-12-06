@@ -2,7 +2,8 @@
 
 防的问题：锁丢了或被改弱（保护没了、管理员能绕过、允许强推删除、允许压缩合并、仓库被转走、本机钩子没启用）
 却没人发现；约定本身被悄悄放松；核对时误发写请求；必过检查的名字和检查流程对不上，PR 永远合不进去；
-免费账号的私有仓库商定了不锁 main，体检却每次报「锁不对」，AI 照提示永远不合并。
+免费账号的私有仓库商定了不锁 main，体检却每次报「锁不对」，AI 照提示永远不合并；
+用户定了先不建仓库，体检却每次报「约定没填好」、记一条日志，看着像初始化永远没做完。
 """
 import copy
 import json
@@ -12,8 +13,8 @@ import sys
 import unittest
 
 import github_lock
-from github_lock import (LockUnknown, apply_requests, compare_lock, contract_problems, fetch_live_state, unfilled_items,
-                         workflow_check_names)
+from github_lock import (LockUnknown, apply_requests, compare_lock, contract_notes, contract_problems, fetch_live_state,
+                         unfilled_items, workflow_check_names)
 from .helpers import (KIT_ROOT, PROTECTION_FIXTURE, REPO_FIXTURE, TempRepo, bin_without_gh, fill_protection_config, make_fake_gh,
                       make_temp_dir, run)
 
@@ -21,7 +22,7 @@ KIT_CONFIG = json.loads((KIT_ROOT / 'scripts' / 'github' / 'main-protection.json
 CONFIG = copy.deepcopy(KIT_CONFIG)
 CONFIG['repo'] = 'acme/demo'
 CONFIG['repoSettings']['private'] = True
-CONFIG.update(lockMain=True, lockMainNote='')       # 套件测试不读项目自己填的值
+CONFIG.update(lockMain=True, lockMainNote='', localOnlyNote='')       # 套件测试不读项目自己填的值
 NO_LOCK = dict(CONFIG, lockMain=False, lockMainNote='2026-12-06 用户同意：免费账号的私有仓库上不了锁，只靠本机钩子')
 
 
@@ -51,6 +52,13 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(unfilled_items(NO_LOCK), [])
         self.assertIn('lockMainNote', unfilled_items(dict(NO_LOCK, lockMainNote=' '))[0], '不锁 main 却没写谁同意的')
         self.assertIn('true 或 false', unfilled_items(dict(CONFIG, lockMain='否'))[0])
+
+    def test_check_entry_reminds_placeholders_unless_local_only(self):
+        placeholder = {'repo': 'OWNER/REPO', 'repoSettings': {'private': '按实际填'}}
+        self.assertEqual(len(contract_notes(placeholder)), 2)
+        local = dict(placeholder, localOnlyNote='2026-12-06 用户定：先只在本机用')
+        self.assertEqual(contract_notes(local), [], '用户定了先不建仓库，占位是约定好的，检查入口不再提醒')
+        self.assertEqual(contract_notes(CONFIG), [])
 
     def test_required_check_matches_the_workflow(self):
         workflow = (KIT_ROOT / '.github' / 'workflows' / 'check.yml').read_text(encoding='utf-8')
@@ -220,6 +228,22 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('还没填好', unfilled.stderr)
         self.assertEqual(self.calls(), [], '约定没填好、没有远端时不去问 GitHub')
 
+    def test_agreed_local_only_checks_only_the_git_hooks(self):
+        self.repo.git('remote', 'remove', 'origin')
+        fill_protection_config(self.repo.dir, repo='OWNER/REPO', private='初始化时按实际填', localOnlyNote='2026-12-06 用户定：先只在本机用')
+        local = self.lock('ok')
+        self.assertEqual(local.returncode, 0, local.stdout + local.stderr)
+        self.assertIn('按约定还没建 GitHub 仓库（2026-12-06 用户定：先只在本机用）', local.stdout)
+        self.repo.git('config', '--unset', 'core.hooksPath')
+        unhooked = self.lock('ok')
+        self.assertEqual(unhooked.returncode, 1, '本机 git 钩子没启用，照样要报')
+        self.assertIn('core.hooksPath', unhooked.stderr)
+        self.repo.git('remote', 'add', 'origin', 'https://github.com/acme/demo.git')
+        self.repo.git('config', 'core.hooksPath', '.githooks')
+        stale = self.lock('ok')
+        self.assertEqual(stale.returncode, 2, '已经有远端了，约定却还是占位：照常报「没填好」')
+        self.assertEqual(self.calls(), [], '还没建仓库、约定没填好时不去问 GitHub')
+
     def test_agreed_no_lock_is_consistent_not_a_warning(self):
         fill_protection_config(self.repo.dir, lockMain=False, lockMainNote='2026-12-06 用户同意只靠本机钩子')
         result = self.lock('upgrade')
@@ -241,7 +265,7 @@ class CommandLineTest(unittest.TestCase):
 
     def test_report_texts(self):
         self.assertIn('一致', github_lock.report(0, []))
-        self.assertIn('按约定 main 不上锁：用户同意', github_lock.report(0, ['用户同意']))
+        self.assertEqual(github_lock.report(0, ['按约定还没建仓库']), 'GitHub 锁体检：按约定还没建仓库')
         self.assertIn('没能核对（没网）', github_lock.report(2, ['没网']))
         warning = github_lock.report(1, ['允许强推：现在是是，约定是否'])
         self.assertTrue(warning.startswith('⚠'))

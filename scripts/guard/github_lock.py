@@ -16,7 +16,8 @@
 以约定文件为准而不是「看着像锁了」：GitHub 上多出一条没登记的必过检查也算不一致，
 这样改锁的人必须同时改约定文件，而改约定文件要经 PR。
 免费账号下的私有仓库 GitHub 不让上锁：用户同意只靠本机钩子把关后，约定文件写 lockMain: false 和 lockMainNote，
-体检就只核对仓库设置和本机钩子，不再每次报「锁不对」。
+体检就只核对仓库设置和本机钩子，不再每次报「锁不对」。用户定了先不建 GitHub 仓库时写 localOnlyNote，
+没有远端期间体检只核对本机钩子，不再每次报「约定没填好」。
 """
 from __future__ import annotations
 
@@ -68,6 +69,12 @@ SETTING_NAMES = {
 }
 
 
+NO_LOCK_TEXT = ('一致（按约定 main 不上锁：{note}；只允许普通合并；本机 git 钩子已启用）。'
+                'main 只靠本机钩子把关，照样不在 main 上提交、不推 main，走分支和 PR。')
+LOCAL_ONLY_TEXT = ('按约定还没建 GitHub 仓库（{note}），没有锁可核对；本机 git 钩子已启用，main 只靠本机钩子把关。'
+                   '建了仓库后清空约定文件里的 localOnlyNote，照 AGENTS.md H 段写的补齐。')
+
+
 class LockUnknown(Exception):
     """没能核对（gh 没装、没登录、没网络、约定没填好、还没有远端仓库……），和「核对了、锁不对」是两回事"""
 
@@ -96,6 +103,13 @@ def unfilled_items(config: dict) -> List[str]:
     return items
 
 
+def contract_notes(config: dict) -> List[str]:
+    """检查入口的提醒：约定文件里还是占位的地方。用户定了先不建 GitHub 仓库时，占位是约定好的，不提醒"""
+    if str(config.get('localOnlyNote') or '').strip():
+        return []
+    return [f'scripts/github/main-protection.json 还没填好：{item}' for item in unfilled_items(config)]
+
+
 # ───────────── 核对（纯函数） ─────────────
 
 def compare_lock(config: dict, repo: Optional[dict], protection: Optional[dict], hooks_path: Optional[str],
@@ -121,11 +135,15 @@ def compare_lock(config: dict, repo: Optional[dict], protection: Optional[dict],
             problems.append(protection_note or f'{config["branch"]} 没有受保护（GitHub 上显示「未保护」）：谁都能直接改、强推、删除')
         else:
             problems.extend(_diff(config['protection'], protection, ''))
-    if hooks_path != HOOKS_DIR:
-        now = f'「{hooks_path}」' if hooks_path else '没设置'
-        problems.append(f'本机没有启用仓库里的 git 钩子（core.hooksPath 现在是{now}，应为 {HOOKS_DIR}）：'
-                        f'开一次 Claude Code 会话会自动启用，或运行 git config core.hooksPath {HOOKS_DIR}')
-    return problems
+    return problems + hooks_problems(hooks_path)
+
+
+def hooks_problems(hooks_path: Optional[str]) -> List[str]:
+    if hooks_path == HOOKS_DIR:
+        return []
+    now = f'「{hooks_path}」' if hooks_path else '没设置'
+    return [f'本机没有启用仓库里的 git 钩子（core.hooksPath 现在是{now}，应为 {HOOKS_DIR}）：'
+            f'开一次 Claude Code 会话会自动启用，或运行 git config core.hooksPath {HOOKS_DIR}']
 
 
 def _diff(expected, actual, path: str) -> List[str]:
@@ -283,9 +301,13 @@ def apply_requests(config: dict) -> List[Tuple[str, str, dict]]:
 # ───────────── 流程：核对 / 写回 ─────────────
 
 def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Optional[Path] = None) -> Tuple[int, List[str]]:
-    """返回 (退出码, 内容)：0 一致 []（约定不锁 main 时是 [商定说明]）；1 不对 [问题…]；2 没能核对 [原因]"""
+    """返回 (退出码, 内容)：0 一致 []（按约定不锁 main、还没建仓库时是 [说明]）；1 不对 [问题…]；2 没能核对 [原因]"""
     try:
         config = load_config(config_path or root / 'scripts' / 'github' / 'main-protection.json')
+        local_note = str(config.get('localOnlyNote') or '').strip()
+        if local_note and toplevel(root) is not None and not try_git(root, ['remote']):
+            problems = hooks_problems(try_git(root, ['config', '--get', 'core.hooksPath']))
+            return (1, problems) if problems else (0, [LOCAL_ONLY_TEXT.format(note=local_note)])
         unfilled = unfilled_items(config)
         if unfilled:
             raise LockUnknown('约定文件 scripts/github/main-protection.json 还没填好：' + '；'.join(unfilled))
@@ -302,13 +324,12 @@ def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Option
     problems = compare_lock(config, live['repo'], live['protection'], hooks_path, live['note'])
     if problems:
         return 1, problems
-    return 0, [] if lock_main(config) else [str(config['lockMainNote']).strip()]
+    return 0, [] if lock_main(config) else [NO_LOCK_TEXT.format(note=str(config['lockMainNote']).strip())]
 
 
 def report(code: int, detail: List[str]) -> str:
     if code == 0 and detail:
-        return (f'GitHub 锁体检：一致（按约定 main 不上锁：{detail[0]}；只允许普通合并；本机 git 钩子已启用）。'
-                'main 只靠本机钩子把关，照样不在 main 上提交、不推 main，走分支和 PR。')
+        return 'GitHub 锁体检：' + detail[0]
     if code == 0:
         return 'GitHub 锁体检：一致（main 只能经 PR 改动、必须通过检查、管理员同样受限、禁止强推和删除；只允许普通合并；本机 git 钩子已启用）。'
     if code == 2:

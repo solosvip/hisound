@@ -74,7 +74,8 @@ def copy_kit(target: str) -> None:
             shutil.copy2(str(src), str(dst))
     guard_json = Path(target) / GUARD / 'guard.json'
     guard_json.write_text(json.dumps(fixed_guard_raw(), ensure_ascii=False, indent=2), encoding='utf-8')
-    fill_protection_config(target, repo='OWNER/REPO', private='初始化时按实际填', lockMain=True, lockMainNote='')
+    fill_protection_config(target, repo='OWNER/REPO', private='初始化时按实际填',
+                           lockMain=True, lockMainNote='', localOnlyNote='')
 
 
 def run(args, cwd, input_text=None, env_extra=None):
