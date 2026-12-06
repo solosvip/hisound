@@ -95,16 +95,17 @@ def cmd_open(name, browser):
     errs = store.lint(store.read_page(name))
     if errs:
         sys.exit('page.json 写法有问题，改好再打开：\n  ' + '\n  '.join(errs))
-    ip, host, why = reach.tailscale()
+    here = reach.user_here()
+    ip, host, why = reach.tailscale(start=not here)  # 用户不在电脑前：Tailscale 没连就替用户连上
     port, binds = ensure_server([ip] if ip else [], [host] if host else [])
     path = f'/p/{quote(name)}/'
     local = f'http://127.0.0.1:{port}{path}'
     print(f'本机：{local}')
     if ip and ip in binds:
-        print(f'手机等其他设备（Tailscale）：http://{ip}:{port}{path}')
+        print(f'手机等其他设备（Tailscale）：http://{ip}:{port}{path}' + (f'\n{why}' if why else ''))
     else:
         print(f'手机上打不开：{why or "没能在 Tailscale 地址上开，详情见问答台文件夹里的 .server.log"}')
-    if browser == 'yes' or (browser == 'auto' and reach.user_here()):
+    if browser == 'yes' or (browser == 'auto' and here):
         print('已在浏览器里打开（用户在这台电脑前）' if reach.show(local) else '没能自动打开浏览器，请把上面的地址发给用户')
     else:
         print('用户不在这台电脑前：没有弹浏览器，把手机地址发给用户')

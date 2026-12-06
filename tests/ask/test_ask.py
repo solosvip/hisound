@@ -28,6 +28,19 @@ def example_page():
     return page
 
 
+class ReachTest(unittest.TestCase):
+    def test_reconnect_only_reuses_the_flags_tailscale_suggests(self):
+        """替用户连 Tailscale 时只照它自己给的写全命令带上原有设置；命令里混了别的东西一概不认"""
+        sys.path.insert(0, str(ASK))
+        import reach
+        text = ("Error: changing settings via 'tailscale up' requires mentioning all non-default flags.\n\n"
+                '\ttailscale up --timeout=20s --accept-dns=false --accept-routes\n')
+        self.assertEqual(reach.suggested_up_args(text), ['--timeout=20s', '--accept-dns=false', '--accept-routes'])
+        for bad in ['tailscale up --x; rm -rf /', 'tailscale up', 'tailscale down --x', 'tailscale up --ok "two words"', '']:
+            with self.subTest(text=bad):
+                self.assertIsNone(reach.suggested_up_args(bad))
+
+
 class AskTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
