@@ -48,7 +48,8 @@ class ServerTest(unittest.TestCase):
         make_library(cls.lib)
         cls.port = free_port()
         env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
-        cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        cls.proc = subprocess.Popen([sys.executable, '-I', '-X', 'faulthandler', str(SERVER)], env=env, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE)  # 临时诊断：faulthandler
         last_error = None
         for _ in range(100):
             try:
@@ -58,8 +59,19 @@ class ServerTest(unittest.TestCase):
                 last_error = error
                 time.sleep(0.1)
         code = cls.proc.poll()
+        # 临时诊断（查清 GitHub 上服务测试连不上的原因后删掉）：谁在听这个端口、谁在占 CPU、服务卡在哪一行
+        diag = ''
+        for probe in (['lsof', '-nP', f'-iTCP:{cls.port}'], ['sh', '-c', 'ps -axo pid,pcpu,etime,comm | sort -k2 -nr | head -6']):
+            r = subprocess.run(probe, capture_output=True, text=True)
+            diag += '\n# ' + ' '.join(probe) + '\n' + (r.stdout + r.stderr).strip()
+        if code is None:
+            os.kill(cls.proc.pid, 6)  # SIGABRT：faulthandler 把每个线程卡在哪一行写进 stderr
+            try:
+                cls.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                pass
         cls.proc.kill()
-        state = '还在运行' if code is None else f'已退出（退出码 {code}）'
+        state = ('还在运行' if code is None else f'已退出（退出码 {code}）') + diag
         opened = len(os.listdir('/dev/fd')) if os.path.isdir('/dev/fd') else '读不到'
         raise RuntimeError(f'服务没有在 10 秒内启动（服务进程{state}；最后一次连接错误：{last_error!r}；本进程打开的文件数：{opened}）：'
                            + cls.proc.stderr.read().decode(errors='replace'))
