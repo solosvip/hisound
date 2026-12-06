@@ -41,6 +41,34 @@ class ReachTest(unittest.TestCase):
                 self.assertIsNone(reach.suggested_up_args(bad))
 
 
+class StartupTest(unittest.TestCase):
+    def test_startup_does_not_wait_for_reverse_dns(self):
+        """标准库的 HTTPServer 绑好端口后会反查主机名，查完才开始监听；DNS 慢时问答台迟迟打不开（GitHub 的 Mac 检查机上卡过 30 秒以上）"""
+        home = Path(tempfile.mkdtemp(prefix='ask-dns-'))
+        port = free_port()
+        slow_dns = ('import runpy, socket, sys, time\n'
+                    'socket.getfqdn = lambda *a, **k: time.sleep(60)\n'
+                    'socket.gethostbyaddr = lambda *a, **k: time.sleep(60)\n'
+                    f'sys.argv = ["ask.py", "serve", "--port", "{port}"]\n'
+                    f'runpy.run_path({str(ASK / "ask.py")!r}, run_name="__main__")\n')
+        proc = subprocess.Popen([sys.executable, '-I', '-c', slow_dns], env={**os.environ, 'ASK_HOME': str(home)},
+                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                try:
+                    socket.create_connection(('127.0.0.1', port), 0.2).close()
+                    return
+                except OSError:
+                    time.sleep(0.1)
+            self.fail('DNS 慢时问答台 10 秒内没开始监听：启动时还在反查主机名')
+        finally:
+            proc.kill()
+            proc.wait(5)
+            proc.stderr.close()
+            shutil.rmtree(home, ignore_errors=True)
+
+
 class AskTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

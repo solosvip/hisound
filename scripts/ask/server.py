@@ -11,6 +11,7 @@
 """
 import json
 import mimetypes
+import socketserver
 import threading
 import time
 import traceback
@@ -134,13 +135,22 @@ def _card(name):
             'submitted': bool(ans.get('submitted')), 'current': st['submitted_current']}
 
 
+class LocalServer(ThreadingHTTPServer):
+    """标准库的 HTTPServer 绑好端口后会反查本机地址的主机名，查完才开始监听；DNS 慢时（断网、代理接管 DNS）要卡几十秒。
+    这里不反查，主机名就用地址本身。"""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def serve(port: int, binds=(), names=()):
     """在 127.0.0.1 和 binds 里的每个地址上监听同一个端口；names 是这些地址的别名（如 Tailscale 的机器名），Host 认它们。"""
     shared = types.SimpleNamespace(last_seen=time.time(), binds=[], allowed={'127.0.0.1', 'localhost', *names})
     servers = []
     for addr in ['127.0.0.1', *binds]:
         try:
-            httpd = ThreadingHTTPServer((addr, port), Handler)
+            httpd = LocalServer((addr, port), Handler)
         except OSError as e:
             if addr == '127.0.0.1':
                 raise
