@@ -1,0 +1,23 @@
+# 运行记录与缓存（星标、情绪、缩略图、波形）：只属于使用者本人，不进仓库
+data/
+
+# 音乐和封面是别人的版权作品，永远不进仓库
+*.m4a
+*.mp3
+*.flac
+*.wav
+*.aac
+*.ogg
+曲库/
+library/
+covers/
+
+# 本机杂项
+.DS_Store
+__pycache__/
+*.pyc
+*.tmp
+*.log
+.env
+.env.*
+.claude/settings.local.json

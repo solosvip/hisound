@@ -1,0 +1,84 @@
+# hiSound
+
+给剪视频的人用的本机音乐库工具：把整理好的音乐摆成一排，鼠标移上去就从头试听，挑中了在访达里显示，拖进剪映或剪辑软件。
+
+> **状态：早期原型。** 网页界面正在重做（列表视图、情绪分类、比较区），下面「现在能做什么」只写已经能用的部分。
+
+A local music-library browser for video editors: hover a track to audition it from the start, reveal the file in Finder, drag it into your editor. Early prototype, macOS only. See [English summary](#english) below.
+
+## 现在能做什么
+
+- 浏览曲库：封面、歌名、歌手、时长、入库时间，支持搜索和排序
+- 鼠标悬停自动从头试听，离开即停（可关、可调音量）
+- 星标：加了星标的歌排在最前面，记录保存在本机
+- 在访达中显示：一键定位到音频文件，再拖到想用的地方
+- 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
+
+「添加新歌自动识别」和「永久删除」在界面里目前只是演示，不会改动你的曲库。
+
+## 计划中
+
+- 列表视图：一行一首，完整歌名、波形、常驻按钮、多选
+- 情绪：自己新建、删除情绪，把歌拖进去分类
+- 比较区：把几首候选拖进去，在同一个时间位置来回切换着听
+- 换封面、Swift 原生外壳（拖出真实文件）、添加新歌时自动识别
+
+## 快速开始
+
+需要 macOS、Python 3（只用标准库）和 [ffmpeg](https://ffmpeg.org/)（生成波形用，`brew install ffmpeg`）。
+
+```bash
+git clone https://github.com/solosvip/hisound.git
+cd hisound
+python3 -I server/server.py /path/to/your/library
+```
+
+然后用浏览器打开 <http://127.0.0.1:4391/>。服务只监听本机（127.0.0.1），不联网。曲库路径也可以用环境变量 `HISOUND_LIBRARY` 指定。
+
+星标、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。目前 hiSound 对曲库是**只读**的。
+
+## 曲库格式
+
+曲库目录下，**每首歌一个文件夹**，文件夹名就是这首歌的编号：
+
+```
+你的曲库/
+├── 歌名-歌手/
+│   ├── 歌曲详情.json
+│   ├── 歌名.m4a
+│   └── 封面.jpg
+└── ...
+```
+
+`歌曲详情.json` 里用到的字段：
+
+| 字段 | 含义 |
+|---|---|
+| `歌名`、`歌手`、`专辑`、`发行日期` | 显示用 |
+| `音频文件`、`封面文件` | 同一文件夹里的文件名 |
+| `音频时长秒数` | 时长 |
+| `识别时间` | ISO 时间，用作「入库时间」；缺省用文件夹修改时间 |
+| `识别方式` | 可选，只用来标注来源 |
+
+## 隐私
+
+不上传任何东西。音乐、封面和你的记录都留在你自己的电脑上，仓库里不包含任何音乐或封面图片。
+
+## English
+
+hiSound serves a folder of tracks (one sub-folder per track: audio file, cover image, and a `歌曲详情.json` metadata file) through a tiny local web server and a single-page UI.
+
+- Hover a track to audition it from the beginning; leave to stop.
+- Star tracks (starred ones sort first), search, sort, reveal the file in Finder.
+- Waveforms are generated with ffmpeg and cached locally.
+- Read-only toward your library. The server only listens on `127.0.0.1`.
+
+```bash
+python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
+```
+
+Requires macOS, Python 3 (standard library only) and ffmpeg. The metadata keys are listed in the Chinese section above. Planned: list view, user-defined moods you drag tracks into, a compare area, a native Swift shell, automatic identification of new tracks.
+
+## 协议 / License
+
+[MIT](LICENSE)
