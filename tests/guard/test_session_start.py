@@ -34,11 +34,13 @@ class SessionStartTest(unittest.TestCase):
         return self.repo.run(['git', 'config', '--get', 'core.hooksPath']).stdout.strip()
 
     def test_enables_git_hooks_and_reports_missing_gh(self):
+        # 约定文件先放回占位：复制进来的是所在项目那份，初始化过的项目已经填好了
+        fill_protection_config(self.repo.dir, repo='OWNER/REPO')
         out = self.start()
         self.assertEqual(self.hooks_path(), '.githooks', '没启用就启用')
         self.assertIn('已启用', out)
         self.assertIn('没能核对', out)
-        self.assertIn('还没填好', out, '套件里的约定文件还是占位，先说这个')
+        self.assertIn('还没填好', out, '约定文件还是占位时，先说这个')
         self.assertNotIn('已启用', self.start(), '已经启用过的，第二次不再啰嗦')
 
     def test_no_gh_and_no_remote(self):
