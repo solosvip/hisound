@@ -1,0 +1,140 @@
+"""本机小服务的回归测试：用一个临时曲库真的启动服务，再用 HTTP 去问它。只用标准库。"""
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from urllib.parse import quote
+
+SERVER = Path(__file__).resolve().parent.parent / 'server' / 'server.py'
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+def make_library(root: Path):
+    """两首歌：甲有封面（可能是真音频），乙没有封面。"""
+    a = root / '甲'
+    a.mkdir()
+    audio = a / 'a.m4a'
+    if shutil.which('ffmpeg'):
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:a', 'aac', str(audio)], check=True)
+    else:
+        audio.write_bytes(b'0' * 4096)
+    (a / '封面.jpg').write_bytes(b'\xff\xd8\xff\xe0jpeg')
+    (a / '歌曲详情.json').write_text(json.dumps({'歌名': '甲', '歌手': '歌手甲', '专辑': '专辑甲', '发行日期': '2020-01-02',
+        '音频文件': 'a.m4a', '封面文件': '封面.jpg', '音频时长秒数': 2.0, '识别时间': '2026-01-02T03:04:05', '识别方式': 'Shazam'}, ensure_ascii=False), encoding='utf-8')
+    b = root / '乙'
+    b.mkdir()
+    (b / 'b.m4a').write_bytes(b'1' * 2048)
+    (b / '歌曲详情.json').write_text(json.dumps({'歌名': '乙', '音频文件': 'b.m4a', '封面文件': '封面.jpg', '音频时长秒数': 3.0}, ensure_ascii=False), encoding='utf-8')
+
+
+class ServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix='hisound-test-'))
+        cls.lib = cls.tmp / 'lib'
+        cls.lib.mkdir()
+        make_library(cls.lib)
+        cls.port = free_port()
+        env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
+        cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        for _ in range(100):
+            try:
+                socket.create_connection(('127.0.0.1', cls.port), 0.2).close()
+                return
+            except OSError:
+                time.sleep(0.1)
+        cls.proc.kill()
+        raise RuntimeError('服务没有在 10 秒内启动：' + cls.proc.stderr.read().decode(errors='replace'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(5)
+        cls.proc.stderr.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def call(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        h = dict(headers or {})
+        if body is not None:
+            body = json.dumps(body).encode()
+            h.setdefault('Content-Type', 'application/json')
+        c.request(method, quote(path, safe='/%?=&:'), body=body, headers=h)       # 中文歌名要先转成 %xx 才能放进网址
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, dict(r.getheaders()), data
+
+    @property
+    def origin(self):
+        return f'http://127.0.0.1:{self.port}'
+
+    def test_lists_songs_with_metadata(self):
+        code, _, data = self.call('GET', '/api/songs')
+        self.assertEqual(code, 200)
+        songs = {s['id']: s for s in json.loads(data)['songs']}
+        self.assertEqual(set(songs), {'甲', '乙'})
+        self.assertEqual((songs['甲']['title'], songs['甲']['artist'], songs['甲']['hasCover']), ('甲', '歌手甲', True))
+        self.assertFalse(songs['乙']['hasCover'])
+        self.assertEqual(songs['乙']['artist'], '')
+
+    def test_audio_range_returns_partial_content(self):
+        size = (self.lib / '乙' / 'b.m4a').stat().st_size
+        code, h, data = self.call('GET', '/audio/乙', headers={'Range': 'bytes=10-19'})
+        self.assertEqual(code, 206)
+        self.assertEqual(h['Content-Range'], f'bytes 10-19/{size}')
+        self.assertEqual(len(data), 10)
+
+    def test_unknown_song_and_path_traversal_are_404(self):
+        for p in ('/audio/不存在', '/audio/..%2F..%2Fetc%2Fpasswd', '/thumb/不存在', '/api/peaks/不存在'):
+            self.assertEqual(self.call('GET', p)[0], 404, p)
+
+    def test_wrong_host_is_rejected(self):
+        self.assertEqual(self.call('GET', '/api/songs', headers={'Host': f'evil.example:{self.port}'})[0], 403)
+
+    def test_star_requires_matching_origin(self):
+        self.assertEqual(self.call('POST', '/api/star', {'id': '甲', 'on': True})[0], 403)
+        self.assertEqual(self.call('POST', '/api/star', {'id': '甲', 'on': True}, {'Origin': 'http://evil.example'})[0], 403)
+
+    def test_star_and_unstar_persist(self):
+        hdr = {'Origin': self.origin}
+        code, _, data = self.call('POST', '/api/star', {'id': '甲', 'on': True}, hdr)
+        self.assertEqual(code, 200)
+        self.assertIn('甲', json.loads(data)['stars'])
+        self.assertIn('甲', json.loads(self.call('GET', '/api/songs')[2])['stars'])
+        self.call('POST', '/api/star', {'ids': ['甲'], 'on': False}, hdr)
+        self.assertNotIn('甲', json.loads(self.call('GET', '/api/songs')[2])['stars'])
+
+    def test_star_unknown_song_is_404(self):
+        self.assertEqual(self.call('POST', '/api/star', {'id': '不存在', 'on': True}, {'Origin': self.origin})[0], 404)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), '需要 ffmpeg')
+    def test_peaks_are_120_values_in_range(self):
+        code, _, data = self.call('GET', '/api/peaks/甲')
+        peaks = json.loads(data)
+        self.assertEqual((code, len(peaks)), (200, 120))
+        self.assertTrue(all(0 <= v <= 100 for v in peaks))
+
+
+class StartupTest(unittest.TestCase):
+    def test_exits_with_hint_when_no_library_given(self):
+        env = {k: v for k, v in os.environ.items() if k != 'HISOUND_LIBRARY'}
+        r = subprocess.run([sys.executable, '-I', str(SERVER)], env=env, capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('请指定曲库目录', r.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

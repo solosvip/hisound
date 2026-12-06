@@ -60,6 +60,14 @@ python3 -I server/server.py /path/to/your/library
 | `识别时间` | ISO 时间，用作「入库时间」；缺省用文件夹修改时间 |
 | `识别方式` | 可选，只用来标注来源 |
 
+## 检查与测试
+
+```bash
+python3 scripts/check.py
+```
+
+一条命令跑全部检查：文件行数、文档登记、规则文件、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上会自动跑同一条命令（`.github/workflows/check.yml`）。
+
 ## 隐私
 
 不上传任何东西。音乐、封面和你的记录都留在你自己的电脑上，仓库里不包含任何音乐或封面图片。
@@ -77,7 +85,7 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
 ```
 
-Requires macOS, Python 3 (standard library only) and ffmpeg. The metadata keys are listed in the Chinese section above. Planned: list view, user-defined moods you drag tracks into, a compare area, a native Swift shell, automatic identification of new tracks.
+Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: list view, user-defined moods you drag tracks into, a compare area, a native Swift shell, automatic identification of new tracks.
 
 ## 协议 / License
 

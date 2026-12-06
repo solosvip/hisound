@@ -1,0 +1,19 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 全部检查（文件行数、文档登记、规则文件、自动测试）
+        run: python3 scripts/check.py --base "${{ github.event.pull_request.base.sha }}"
