@@ -49,7 +49,8 @@ class ServerTest(unittest.TestCase):
         make_library(cls.lib)
         cls.port = free_port()
         env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
-        cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        cls.proc = subprocess.Popen([sys.executable, '-I', '-X', 'faulthandler', str(SERVER)], env=env, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE)  # 临时诊断：faulthandler（查清后删）
         # 本机半秒内就起来；GitHub 的 Mac 检查机跑完前面上百条测试后，偶尔要十几秒，所以等到 30 秒
         last_error, deadline = None, time.monotonic() + STARTUP_SECONDS
         while time.monotonic() < deadline:
@@ -60,12 +61,30 @@ class ServerTest(unittest.TestCase):
                 last_error = error
                 time.sleep(0.1)
         code = cls.proc.poll()
+        # 临时诊断（查清后删）：端口的监听队列、服务进程的状态和优先级、一次 5 秒的阻塞连接、各线程卡在哪
+        pid, port, diag = str(cls.proc.pid), str(cls.port), ''
+        for probe in (['sh', '-c', f'netstat -Lan -p tcp | grep -E "{port}|Listen"'], ['sh', '-c', f'netstat -an -p tcp | grep "\\.{port} "'],
+                      ['ps', '-o', 'pid,stat,nice,pri,pcpu,etime,wchan', '-p', pid], ['lsof', '-nP', '-a', '-p', pid, '-i']):
+            r = subprocess.run(probe, capture_output=True, text=True)
+            diag += '\n# ' + ' '.join(probe[-1:]) + '\n' + (r.stdout + r.stderr).strip()
+        try:
+            socket.create_connection(('127.0.0.1', cls.port), 5).close()
+            diag += '\n# 5 秒阻塞连接：连上了'
+        except OSError as error:
+            diag += f'\n# 5 秒阻塞连接：{error!r}'
+        if code is None:
+            os.kill(cls.proc.pid, 6)
+            try:
+                cls.proc.wait(3)
+            except subprocess.TimeoutExpired:
+                pass
         cls.proc.kill()
         state = '还在运行' if code is None else f'已退出（退出码 {code}）'
         opened = len(os.listdir('/dev/fd')) if os.path.isdir('/dev/fd') else '读不到'
         busy = subprocess.run(['sh', '-c', 'ps -axo pcpu,etime,comm | sort -nr | head -5'], capture_output=True, text=True).stdout
         raise RuntimeError(f'服务没有在 {STARTUP_SECONDS} 秒内启动（服务进程{state}；最后一次连接错误：{last_error!r}；'
-                           f'本进程打开的文件数：{opened}；最占 CPU 的进程：\n{busy}）：' + cls.proc.stderr.read().decode(errors='replace'))
+                           f'本进程打开的文件数：{opened}；最占 CPU 的进程：\n{busy}）：' + diag + '\n'
+                           + '\n'.join(x for x in cls.proc.stderr.read().decode(errors='replace').splitlines() if 'Binary file' not in x))
 
     @classmethod
     def tearDownClass(cls):
