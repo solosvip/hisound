@@ -214,7 +214,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('没能核对（没网）', github_lock.report(2, ['没网']))
         warning = github_lock.report(1, ['允许强推：现在是是，约定是否'])
         self.assertTrue(warning.startswith('⚠'))
-        self.assertIn('在恢复之前不要推送、不要合并', warning)
+        self.assertIn('在恢复之前不要合并 PR', warning)
 
 
 if __name__ == '__main__':

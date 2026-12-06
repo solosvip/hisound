@@ -295,7 +295,7 @@ def report(code: int, detail: List[str]) -> str:
     return '\n'.join([
         '⚠ GitHub 锁体检：发现问题——',
         *[f'  · {problem}' for problem in detail],
-        '这些会让「main 只经 PR 改动」失效。第一件事：先告诉用户（用大白话说清哪里不对、会有什么后果），在恢复之前不要推送、不要合并。',
+        '这些会让「main 只经 PR 改动」失效。第一件事：先告诉用户（用大白话说清哪里不对、会有什么后果），在恢复之前不要合并 PR、不要推 main（推分支、开 PR 不受影响）。',
         '恢复方法：经用户同意后运行 python3 scripts/guard/github_lock.py --apply（先加 --dry-run 看预览），'
         '它只会按 scripts/github/main-protection.json 恢复约定的样子。',
     ])
