@@ -1,3 +1,5 @@
+# 全部检查：每个 PR 和每次推 main 都跑一遍 scripts/check.py（行数、行宽、文档登记、规则文件、锁约定、本项目的检查、自动测试）。
+# 任务名 check 就是 GitHub 上「必须通过的检查」的名字，要和 scripts/github/main-protection.json 里的一致（check.py 会核对）。
 name: check
 
 on:
@@ -10,10 +12,14 @@ permissions:
 
 jobs:
   check:
+    # hiSound 用到 macOS 专有命令（open -R、sips），检查放在 Mac 检查机上
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      - name: 全部检查（文件行数、文档登记、规则文件、自动测试）
-        run: python3 scripts/check.py --base "${{ github.event.pull_request.base.sha }}"
+          fetch-depth: 0   # 要拿到基准提交，才能比「改前 → 改后」
+      - name: 全部检查
+        env:
+          # PR：和目标分支比；推 main：和推之前的 main 比（新仓库第一次推送时是全 0，check.py 当作没给）
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check.py --base "$BASE"

@@ -1,0 +1,221 @@
+"""GitHub 锁核对：核对逻辑是纯函数，用 GitHub 真实返回的样子做夹具；命令行用假的 gh 整条跑，不联网。
+
+防的问题：锁丢了或被改弱（保护没了、管理员能绕过、允许强推删除、允许压缩合并、仓库被转走、本机钩子没启用）
+却没人发现；约定本身被悄悄放松；核对时误发写请求；必过检查的名字和检查流程对不上，PR 永远合不进去。
+"""
+import copy
+import json
+import os
+import shutil
+import sys
+import unittest
+
+import github_lock
+from github_lock import (LockUnknown, apply_requests, compare_lock, contract_problems, fetch_live_state, unfilled_items,
+                         workflow_check_names)
+from .helpers import (KIT_ROOT, PROTECTION_FIXTURE, REPO_FIXTURE, TempRepo, bin_without_gh, fill_protection_config, make_fake_gh,
+                      make_temp_dir, run)
+
+KIT_CONFIG = json.loads((KIT_ROOT / 'scripts' / 'github' / 'main-protection.json').read_text(encoding='utf-8'))
+CONFIG = copy.deepcopy(KIT_CONFIG)
+CONFIG['repo'] = 'acme/demo'
+CONFIG['repoSettings']['private'] = True
+
+
+class BaselineTest(unittest.TestCase):
+    def test_contract_cannot_be_quietly_loosened(self):
+        """这几条是「main 只经 PR 改动」的底线：要放松必须是一次有意的、经 PR 的改动，并同步改这里"""
+        protection, settings = KIT_CONFIG['protection'], KIT_CONFIG['repoSettings']
+        self.assertEqual(KIT_CONFIG['branch'], 'main')
+        self.assertIs(protection['enforce_admins'], True, '管理员也要受限：AI 用的就是管理员账号')
+        self.assertIs(protection['allow_force_pushes'], False)
+        self.assertIs(protection['allow_deletions'], False)
+        self.assertEqual(protection['required_pull_request_reviews']['required_approving_review_count'], 0)
+        self.assertIs(protection['required_status_checks']['strict'], True, '合并前必须先同步最新 main')
+        self.assertEqual(protection['required_status_checks']['checks'], [{'context': 'check', 'app_id': 15368}])
+        self.assertIs(settings['allow_merge_commit'], True)
+        self.assertIs(settings['allow_squash_merge'], False, '合并不压缩：回退才能细到某一次提交')
+        self.assertIs(settings['allow_rebase_merge'], False)
+        self.assertIs(settings['delete_branch_on_merge'], True)
+
+    def test_placeholders_are_reported_until_filled(self):
+        self.assertEqual(len(unfilled_items({'repo': 'OWNER/REPO', 'repoSettings': {'private': '按实际填'}})), 2)
+        self.assertEqual(unfilled_items(CONFIG), [])
+        self.assertEqual(len(unfilled_items(dict(CONFIG, repo='不带斜杠'))), 1)
+
+    def test_required_check_matches_the_workflow(self):
+        workflow = (KIT_ROOT / '.github' / 'workflows' / 'check.yml').read_text(encoding='utf-8')
+        self.assertIn('check', workflow_check_names(workflow))
+        self.assertEqual(contract_problems(KIT_CONFIG, workflow), [], '套件自带的约定和检查流程要对得上')
+        renamed = workflow.replace('\n  check:\n', '\n  verify:\n')
+        self.assertEqual(len(contract_problems(KIT_CONFIG, renamed)), 1, '检查任务改了名、约定没改，要报红')
+        self.assertEqual(len(contract_problems(KIT_CONFIG, None)), 1, '没有检查流程，要报红')
+
+    def test_workflow_check_names(self):
+        text = '\n'.join([
+            'name: ci', 'on: [push]', 'jobs:', '  build:', '    name: 构建与测试', '    runs-on: ubuntu-latest', '    steps:',
+            '      - name: 不是任务名', '        run: echo', '  lint:  # 注释', '    runs-on: ubuntu-latest',
+        ])
+        self.assertEqual(workflow_check_names(text), {'构建与测试', 'lint'})
+
+
+class CompareTest(unittest.TestCase):
+    def problems(self, repo=None, protection='默认', hooks='.githooks', note=None):
+        live_repo = dict(REPO_FIXTURE, **(repo or {}))
+        live_protection = copy.deepcopy(PROTECTION_FIXTURE) if protection == '默认' else protection
+        return compare_lock(CONFIG, live_repo, live_protection, hooks, note)
+
+    def test_consistent(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_each_problem_is_one_plain_sentence(self):
+        reviews = PROTECTION_FIXTURE['required_pull_request_reviews']
+        checks = PROTECTION_FIXTURE['required_status_checks']
+        p = PROTECTION_FIXTURE
+        cases = [
+            ('保护没了', {'protection': None}, '没有受保护'),
+            ('管理员能绕过', {'protection': dict(p, enforce_admins={'enabled': False})}, '管理员'),
+            ('不再要求经 PR', {'protection': {k: v for k, v in p.items() if k != 'required_pull_request_reviews'}}, '经 PR'),
+            ('合并要审批了', {'protection': dict(p, required_pull_request_reviews=dict(reviews, required_approving_review_count=1))}, '批准'),
+            ('允许强推', {'protection': dict(p, allow_force_pushes={'enabled': True})}, '强推'),
+            ('允许删除', {'protection': dict(p, allow_deletions={'enabled': True})}, '删除'),
+            ('必过检查被去掉', {'protection': {k: v for k, v in p.items() if k != 'required_status_checks'}}, '必过的检查'),
+            ('不再要求先同步', {'protection': dict(p, required_status_checks=dict(checks, strict=False))}, '同步最新 main'),
+            ('必过检查换了名字', {'protection': dict(p, required_status_checks=dict(checks, checks=[{'context': 'ci', 'app_id': 15368}]))},
+             '必过检查的名字'),
+            ('多出没登记的必过检查', {'protection': dict(p, required_status_checks=dict(
+                checks, checks=[{'context': 'check', 'app_id': 15368}, {'context': 'ci', 'app_id': 15368}]))}, '必过检查的清单'),
+            ('必过检查换了来源', {'protection': dict(p, required_status_checks=dict(checks, checks=[{'context': 'check', 'app_id': 1}]))},
+             '来源'),
+            ('仓库不再私有', {'repo': {'private': False}}, '私有'),
+            ('允许压缩合并', {'repo': {'allow_squash_merge': True}}, '压缩'),
+            ('允许变基合并', {'repo': {'allow_rebase_merge': True}}, '变基'),
+            ('合并后不再自动删分支', {'repo': {'delete_branch_on_merge': False}}, '自动删'),
+            ('仓库被转走', {'repo': {'full_name': 'someone-else/demo'}}, '转移'),
+            ('本机没启用 git 钩子', {'hooks': None}, 'git 钩子'),
+            ('本机钩子目录指错了', {'hooks': '.git/hooks'}, 'git 钩子'),
+        ]
+        for case, patch, expected in cases:
+            with self.subTest(case=case):
+                found = self.problems(**patch)
+                self.assertEqual(len(found), 1, f'{case}：应当恰好报一条，实际：{found}')
+                self.assertIn(expected, found[0])
+
+    def test_several_problems_at_once(self):
+        self.assertEqual(len(self.problems(repo={'private': False}, protection=None)), 2)
+
+    def test_repo_missing_and_free_plan_note(self):
+        self.assertIn('找不到仓库', compare_lock(CONFIG, None, None, '.githooks')[0])
+        found = self.problems(protection=None, note='上不了锁：免费账号下的私有仓库')
+        self.assertEqual(found, ['上不了锁：免费账号下的私有仓库'])
+
+
+class FetchTest(unittest.TestCase):
+    def fake(self, responses):
+        calls = []
+
+        def run_gh(args, stdin_text):
+            calls.append(args)
+            return responses['protection' if args[-1].endswith('/protection') else 'repo']
+        return run_gh, calls
+
+    def test_read_only_requests(self):
+        run_gh, calls = self.fake({'repo': (0, json.dumps(REPO_FIXTURE), ''), 'protection': (0, json.dumps(PROTECTION_FIXTURE), '')})
+        live = fetch_live_state(CONFIG, run_gh)
+        self.assertEqual(live['repo']['full_name'], 'acme/demo')
+        self.assertEqual(calls, [['api', 'repos/acme/demo'], ['api', 'repos/acme/demo/branches/main/protection']], '只发不带选项的 GET')
+
+    def test_github_answers(self):
+        ok_repo = (0, json.dumps(REPO_FIXTURE), '')
+        not_protected = fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': (1, '', 'gh: Branch not protected (HTTP 404)')})[0])
+        self.assertIsNone(not_protected['protection'])
+        gone = fetch_live_state(CONFIG, self.fake({'repo': (1, '', 'gh: Not Found (HTTP 404)'), 'protection': (1, '', '')})[0])
+        self.assertIsNone(gone['repo'])
+        upgrade = (1, '', 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)')
+        self.assertIn('免费账号', fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': upgrade})[0])['note'])
+        with self.assertRaisesRegex(LockUnknown, '第一次推送'):
+            fetch_live_state(CONFIG, self.fake({'repo': ok_repo, 'protection': (1, '', 'gh: Branch not found (HTTP 404)')})[0])
+        with self.assertRaisesRegex(LockUnknown, 'gh auth status'):
+            fetch_live_state(CONFIG, self.fake({'repo': (4, '', 'To get started with GitHub CLI, please run:  gh auth login'),
+                                                'protection': (4, '', '')})[0])
+
+    def test_apply_requests_send_the_contract_verbatim(self):
+        requests = apply_requests(CONFIG)
+        self.assertEqual([(method, path) for method, path, _ in requests],
+                         [('PATCH', 'repos/acme/demo'), ('PUT', 'repos/acme/demo/branches/main/protection')])
+        self.assertEqual(requests[0][2], CONFIG['repoSettings'])
+        self.assertEqual(requests[1][2], CONFIG['protection'])
+
+
+class CommandLineTest(unittest.TestCase):
+    """命令行整条跑：假的 gh 放在 PATH 最前面，按场景吐 GitHub 的返回值"""
+
+    def setUp(self):
+        self.temp = make_temp_dir('guard-github-lock-')
+        self.repo = TempRepo(os.path.join(self.temp, 'repo'), files={'README.md': 1})
+        self.repo.git('config', 'core.hooksPath', '.githooks')
+        self.repo.git('remote', 'add', 'origin', 'https://github.com/acme/demo.git')  # 只是登记，假的 gh 不会去连
+        fill_protection_config(self.repo.dir)
+        self.fake_dir = os.path.join(self.temp, 'fake-bin')
+        self.calls = make_fake_gh(self.fake_dir)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp, ignore_errors=True)
+
+    def lock(self, scenario, *args, path=None):
+        env = {'PATH': path or f'{self.fake_dir}{os.pathsep}{os.environ.get("PATH", "")}', 'FAKE_GH_SCENARIO': scenario}
+        return run([sys.executable, os.path.join(self.repo.dir, 'scripts/guard/github_lock.py'), *args], self.repo.dir, None, env)
+
+    def test_exit_codes(self):
+        ok = self.lock('ok')
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+        self.assertIn('一致', ok.stdout)
+        for scenario, expected in [('unprotected', '没有受保护'), ('weakened', '管理员'), ('gone', '找不到仓库'), ('upgrade', '免费账号')]:
+            with self.subTest(scenario=scenario):
+                result = self.lock(scenario)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(expected, result.stderr)
+                self.assertIn('github_lock.py --apply', result.stderr, '要告诉怎么恢复')
+                self.assertIn('先告诉用户', result.stderr)
+        for scenario in ['noauth', 'nobranch']:
+            with self.subTest(scenario=scenario):
+                result = self.lock(scenario)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('没能核对', result.stderr)
+        no_gh = self.lock('ok', path=bin_without_gh(os.path.join(self.temp, 'only-git')))
+        self.assertEqual(no_gh.returncode, 2, '机器上没有 gh 时是「没能核对」')
+        self.assertIn('没装 gh', no_gh.stderr)
+        for args in self.calls():
+            self.assertEqual(len(args), 2, f'核对只能发不带任何选项的 gh api：{args}')
+            self.assertEqual(args[0], 'api')
+
+    def test_unfilled_contract_or_no_remote_cannot_be_checked(self):
+        self.repo.git('remote', 'remove', 'origin')
+        no_remote = self.lock('ok')
+        self.assertEqual(no_remote.returncode, 2)
+        self.assertIn('还没有远端', no_remote.stderr)
+        fill_protection_config(self.repo.dir, repo='OWNER/REPO')
+        unfilled = self.lock('ok')
+        self.assertEqual(unfilled.returncode, 2)
+        self.assertIn('还没填好', unfilled.stderr)
+        self.assertEqual(self.calls(), [], '约定没填好、没有远端时不去问 GitHub')
+
+    def test_apply_dry_run_sends_nothing(self):
+        dry = self.lock('ok', '--apply', '--dry-run')
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertIn('PUT repos/acme/demo/branches/main/protection', dry.stdout)
+        self.assertIn('"enforce_admins": true', dry.stdout)
+        self.assertIn('没有发出任何请求', dry.stdout)
+        self.assertEqual(self.calls(), [], '--dry-run 不能调用 gh')
+        self.assertNotEqual(self.lock('ok', '--dry-run').returncode, 0, '--dry-run 单独用没有意义，要报错')
+
+    def test_report_texts(self):
+        self.assertIn('一致', github_lock.report(0, []))
+        self.assertIn('没能核对（没网）', github_lock.report(2, ['没网']))
+        warning = github_lock.report(1, ['允许强推：现在是是，约定是否'])
+        self.assertTrue(warning.startswith('⚠'))
+        self.assertIn('在恢复之前不要推送、不要合并', warning)
+
+
+if __name__ == '__main__':
+    unittest.main()

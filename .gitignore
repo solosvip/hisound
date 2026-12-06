@@ -21,3 +21,6 @@ __pycache__/
 .env
 .env.*
 .claude/settings.local.json
+
+# 测试素材、AI 之间传的过程材料、问答台页面：只在本机，不进仓库（AGENTS.md D 段）
+项目测试文件/

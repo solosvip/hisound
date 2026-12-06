@@ -1,102 +1,167 @@
 #!/usr/bin/env python3
-"""hiSound 检查入口：一条命令跑全部检查（GitHub 上每个 PR 自动跑，本机也可以手动跑）。
+"""检查入口：一条命令跑全部检查。GitHub 上每个 PR 和每次推 main 自动跑（.github/workflows/check.yml）。
 
 用法：python3 scripts/check.py [--base <git 提交号>]
-  --base  用来比较「超过 500 行的文件只许变短」的基准提交（PR 的目标分支）；不给就只提醒、不比较。
-检查项：① 文件行数  ② 文档登记  ③ 规则文件  ④ 自动测试
+  --base  对比的基准提交（PR 的目标分支）。给了：行数按「改前 → 改后」比（超过 500 行的只许变短），
+          行宽只查这次加进来的行；没给：只查行数硬线（任何源码文件不超过 900 行），行宽跳过。
+检查项：① 文件行数 ② 行宽 ③ 文档登记 ④ 规则文件 ⑤ 锁约定自洽 ⑥ 本项目自己的检查 ⑦ 自动测试（tests/ 下的 unittest）
+规则的数字和文档地图在 scripts/guard/guard.json；规则本身在 scripts/guard/ 下各个文件里，这里只负责跑和报。
 """
+from __future__ import annotations
+
 import argparse
-import re
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC_EXT = {'.py', '.js', '.html', '.css', '.swift', '.sh'}
-DOC_EXT = {'.md', '.txt', '.rst', '.pdf', '.docx'}
-HARD, SOFT = 900, 500                       # 任何源码文件不得超过 900 行；超过 500 行的只许变短
-DOC_OK = [r'README\.md', r'AGENTS\.md', r'版本管理\.md', r'CONTEXT\.md', r'todolist\.md', r'DESIGN\.md',
-          r'docs/adr/.+\.md', r'docs/agents/.+\.md', r'docs/验收/.+', r'docs/事故档案\.md']   # 文档地图（AGENTS.md D 段）
-FORBIDDEN_RULE_FILES = {'CLAUDE.md', 'CLAUDE.local.md'}
-AGENTS_LIMIT = 32 * 1024
+sys.dont_write_bytecode = True  # 不在仓库里留 __pycache__
+sys.path.insert(0, str(ROOT / 'scripts' / 'guard'))
+
+import doc_rules  # noqa: E402
+import file_lines  # noqa: E402
+import github_lock  # noqa: E402
+import guard_config  # noqa: E402
+import line_width  # noqa: E402
+from guard_git import list_files  # noqa: E402
+
+# ── 本项目自己的检查命令加在这里 ──
+# 每条是（显示的名字, 命令）；命令在项目根目录执行，退出码不是 0 就算没通过。
+# 非 Python 项目在这里加自己的测试和类型检查，例如：
+#   ('前端测试', ['npm', 'test']),
+#   ('类型检查', ['npx', 'tsc', '--noEmit']),
+#   ('Swift 测试', ['swift', 'test']),
+PROJECT_CHECKS = [
+]
+
+SHOWN = 20          # 每项最多列出多少条问题，免得刷屏
+OUTPUT_TAIL = 60    # 命令失败时，保留最后多少行输出（要看得到是哪条测试、为什么）
 
 
-def git(*args):
-    return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True)
+def check_lines(config, base):
+    errors, notes = [], []
+    if not base:
+        for change in file_lines.files_over_limit(ROOT, config):
+            errors.append(f'{change.path}：{change.after} 行，超过 {config.line_limit} 行的硬底线，必须按职责拆开')
+        notes.append(f'没给 --base：只查了行数硬线；「超过 {config.shrink_only_from} 行只许变短」要和基准比，CI 里会查')
+        return errors, notes
+    changes = file_lines.collect_changes(ROOT, base=base, config=config)
+    exempt = file_lines.exempt_paths(ROOT, base)
+    for violation in file_lines.find_violations(changes, config):
+        line = f'{file_lines.describe_change(violation.change)}　← {violation.reason}'
+        if violation.change.path in exempt:
+            notes.append(f'例外（提交说明里写明用户已同意：{exempt[violation.change.path]}）：{line}')
+        else:
+            errors.append(line)
+    for change in file_lines.new_files_over_soft_line(changes, config):
+        notes.append(f'{file_lines.describe_change(change)}：新文件超过 {config.shrink_only_from} 行，'
+                     '先判断它是否只管一件事，不是就拆，并在提交报告里说明理由')
+    if errors:
+        errors.append(file_lines.rule_text(config))
+    return errors, notes
 
 
-def repo_files():
-    r = git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
-    if r.returncode != 0:
-        sys.exit('检查必须在 git 仓库里运行（读不到文件清单）：' + r.stderr.strip())     # 读不到清单就别假装通过
-    return [f for f in r.stdout.split('\0') if f and (ROOT / f).is_file()]
+def check_width(config, base):
+    if not base:
+        return [], ['没给 --base：行宽只查改动的行，没有基准可比，跳过']
+    wide = line_width.find_wide_lines(ROOT, base=base, config=config)
+    errors = [line_width.describe_wide_line(entry) for entry in wide[:SHOWN]]
+    if len(wide) > SHOWN:
+        errors.append(f'……还有 {len(wide) - SHOWN} 行')
+    if errors:
+        errors.append(line_width.rule_text(config))
+    return errors, []
 
 
-def count_lines(data: bytes) -> int:
-    return data.count(b'\n') + (1 if data and not data.endswith(b'\n') else 0)
+def check_docs(config, files):
+    return doc_rules.unregistered_docs(files, config), []
 
 
-def check_lines(files, base):
-    errs, notes = [], []
-    for f in files:
-        if Path(f).suffix not in SRC_EXT:
-            continue
-        n = count_lines((ROOT / f).read_bytes())
-        if n > HARD:
-            errs.append(f'{f}：{n} 行，超过 {HARD} 行的硬底线，必须拆分')
-        elif n > SOFT:
-            before = git('show', f'{base}:{f}') if base else None
-            if before is not None and before.returncode == 0:
-                old = count_lines(before.stdout.encode())
-                if n > old:
-                    errs.append(f'{f}：{n} 行，比基准多了 {n - old} 行；超过 {SOFT} 行的文件只许变短')
-                    continue
-            notes.append(f'{f}：{n} 行，超过 {SOFT} 行，之后只许变短；新文件超过 {SOFT} 行要先判断是否只管一件事')
-    return errs, notes
+def check_rule_files():
+    paths = list_files(ROOT, include_ignored=True)
+    return doc_rules.rule_file_problems(paths, lambda path: (ROOT / path).stat().st_size), []
 
 
-def check_docs(files):
-    errs = []
-    for f in files:
-        if Path(f).suffix in DOC_EXT and not any(re.fullmatch(p, f) for p in DOC_OK):
-            errs.append(f'{f}：不在文档地图里（见 AGENTS.md D 段）；先登记文档类别再建文件')
-    return errs
+def check_lock_contract():
+    config = github_lock.load_config()
+    workflow = github_lock.WORKFLOW_PATH
+    text = workflow.read_text(encoding='utf-8') if workflow.is_file() else None
+    errors = github_lock.contract_problems(config, text)
+    notes = [f'scripts/github/main-protection.json 还没填好：{item}' for item in github_lock.unfilled_items(config)]
+    return errors, notes
 
 
-def check_rules(files):
-    errs, total = [], 0
-    for f in files:
-        name = Path(f).name
-        if name in FORBIDDEN_RULE_FILES or f == '.claude/CLAUDE.md':
-            errs.append(f'{f}：项目里不能放这个文件，规则只写在 AGENTS.md')
-        if name == 'AGENTS.md':
-            total += (ROOT / f).stat().st_size
-    if total > AGENTS_LIMIT:
-        errs.append(f'AGENTS.md 合计 {total} 字节，超过 {AGENTS_LIMIT}（Codex 只读前 32KB）')
-    return errs
+def run_command(name, command):
+    try:
+        result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as error:
+        return [f'{name}：命令没法运行（{error}）'], []
+    if result.returncode == 0:
+        return [], []
+    tail = result.stdout.decode('utf-8', 'replace').strip().splitlines()[-OUTPUT_TAIL:]
+    return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(tail)], []
+
+
+def check_project_commands():
+    errors, notes = [], []
+    for name, command in PROJECT_CHECKS:
+        found, _ = run_command(name, command)
+        errors += found
+    if not PROJECT_CHECKS:
+        notes.append('还没有配置（在 scripts/check.py 的 PROJECT_CHECKS 里加）')
+    return errors, notes
 
 
 def check_tests():
-    r = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-v'], cwd=ROOT, capture_output=True, text=True)
-    tail = (r.stderr or r.stdout).strip().splitlines()[-80:]               # 失败时要看到是哪条测试、为什么，所以多留一些行
-    ran = next((l for l in tail if l.startswith('Ran ')), '')
-    return ([] if r.returncode == 0 else ['自动测试没通过：\n    ' + '\n    '.join(tail)]), ([ran] if ran and r.returncode == 0 else [])
+    if not (ROOT / 'tests').is_dir():
+        return [], ['没有 tests 目录']
+    command = [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-t', '.']
+    result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    lines = result.stdout.decode('utf-8', 'replace').strip().splitlines()
+    ran = next((line for line in reversed(lines) if line.startswith('Ran ')), '')
+    if result.returncode == 0:
+        return [], [ran] if ran else []
+    return ['自动测试没通过：\n        ' + '\n        '.join(lines[-OUTPUT_TAIL:])], []
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--base', default='')
-    base = ap.parse_args().base or None
-    files = repo_files()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
+    parser = argparse.ArgumentParser(description='一条命令跑全部检查')
+    parser.add_argument('--base', default='', help='对比的基准提交（PR 的目标分支）')
+    args = parser.parse_args()
+    os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')  # 测试和它们起的子进程也不留 __pycache__
+    try:
+        config = guard_config.load()
+        base = file_lines.resolve_base(ROOT, args.base)
+        files = list_files(ROOT)
+    except Exception as error:  # noqa: BLE001
+        print(f'✗ 检查没法开始：{error}')
+        sys.exit(1)
+
+    steps = [
+        ('文件行数', lambda: check_lines(config, base)),
+        ('行宽', lambda: check_width(config, base)),
+        ('文档登记', lambda: check_docs(config, files)),
+        ('规则文件', check_rule_files),
+        ('锁约定自洽', check_lock_contract),
+        ('本项目自己的检查', check_project_commands),
+        ('自动测试', check_tests),
+    ]
     failed = False
-    for title, (errs, notes) in [('文件行数', check_lines(files, base)), ('文档登记', (check_docs(files), [])),
-                                 ('规则文件', (check_rules(files), [])), ('自动测试', check_tests())]:
-        print(f"{'✗' if errs else '✓'} {title}")
-        for n in notes:
-            print(f'    提醒：{n}')
-        for e in errs:
-            print(f'    {e}')
-        failed = failed or bool(errs)
+    for title, step in steps:
+        try:
+            errors, notes = step()
+        except Exception as error:  # noqa: BLE001
+            errors, notes = [f'这一项自身出错：{error}'], []
+        print(f"{'✗' if errors else '✓'} {title}")
+        for note in notes:
+            print(f'    提醒：{note}')
+        for error in errors[:SHOWN + 2]:
+            print(f'    {error}')
+        failed = failed or bool(errors)
     sys.exit(1 if failed else 0)
 
 
