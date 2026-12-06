@@ -31,10 +31,10 @@ _RULESET_READ_SUBCOMMANDS = {'', 'list', 'ls', 'view', 'check'}
 
 _MESSAGES = {
     'main-commit': [
-        '【主线守卫】当前在 main 分支上，不能直接提交：main 只经 PR 改动（见 AGENTS.md H 段「当前阶段工作方式」）。',
+        '【主线守卫】当前在 main 分支上，不能直接提交：main 上不新建提交，改动都在分支上做（见 AGENTS.md H 段「当前阶段工作方式」）。',
         '先开一条分支再提交，已经改好、还没提交的内容会一起带过去：',
         '  git switch -c <类型>/<简述>',
-        '想同步 main 用 git pull --ff-only。改完推送这条分支、开 PR，按 AGENTS.md H 段「当前阶段工作方式」合并。',
+        '改完怎么并进 main（推分支、开 PR，或者还没建 GitHub 仓库时在本机快进合并），按 AGENTS.md H 段「当前阶段工作方式」办。',
     ],
     'main-push': [
         '【主线守卫】不能向 main 推送：main 只经 PR 改动（GitHub 上 main 上了锁的话，推了也会被拒绝；这里先拦下）。',
