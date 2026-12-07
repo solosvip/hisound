@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import shutil
+import socketserver
 import subprocess
 import sys
 import threading
@@ -320,13 +321,22 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})
 
 
+class LocalServer(ThreadingHTTPServer):
+    """标准库的 HTTPServer 绑好端口后会反查 127.0.0.1 的主机名，查完才开始监听；DNS 慢时（断网、代理接管 DNS）要卡几十秒。
+    这里不反查，主机名就用地址本身。"""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def main():
     if not LIB_ARG:
         sys.exit('请指定曲库目录：python3 -I server/server.py <曲库目录>\n（每首歌一个文件夹，里面有「歌曲详情.json」、音频和封面，格式见 README）')
     if not LIB.is_dir():
         sys.exit(f'找不到曲库目录：{LIB}')
     try:
-        srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+        srv = LocalServer(('127.0.0.1', PORT), Handler)
     except OSError:
         sys.exit(f'端口 {PORT} 已被占用（可能已经在运行）：直接打开 http://127.0.0.1:{PORT}/')
     srv.daemon_threads = True
