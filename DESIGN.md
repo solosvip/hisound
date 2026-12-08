@@ -1,0 +1,558 @@
+---
+version: alpha
+name: hiSound 白昼
+description: 本机音乐库的浅色界面。暖白纸色底、墨黑字、宋体标题、一种朱红点睛；一行并排两首，一屏多看歌。
+colors:
+  primary: "#d4400a"
+  on-primary: "#ffffff"
+  primary-container: "#f8ebe4"
+  on-primary-container: "#a8320a"
+  on-surface-primary: "#b53608"
+  surface: "#fbfaf7"
+  surface-container-low: "#f2f0ea"
+  surface-container: "#ffffff"
+  surface-container-high: "#ebe8e1"
+  surface-sunken: "#f6f5f1"
+  on-surface: "#18181b"
+  on-surface-variant: "#505057"
+  on-surface-subtle: "#6b6b72"
+  on-disabled: "rgba(24, 24, 27, 0.38)"
+  inverse-surface: "#18181b"
+  inverse-on-surface: "#ffffff"
+  inverse-on-surface-variant: "#a3a3a4"
+  inverse-success: "#5fd49a"
+  inverse-error: "#ff8a7a"
+  outline: "rgba(24, 24, 27, 0.08)"
+  outline-strong: "rgba(24, 24, 27, 0.16)"
+  state-hover: "rgba(24, 24, 27, 0.04)"
+  state-hover-strong: "rgba(24, 24, 27, 0.08)"
+  scrim: "rgba(24, 24, 27, 0.48)"
+  waveform: "rgba(24, 24, 27, 0.16)"
+  error: "#b42318"
+  on-error: "#ffffff"
+  error-container: "#f5e9e5"
+  mood-1: "#1f9a63"
+  mood-1-container: "#e1eee5"
+  on-mood-1-container: "#1c6646"
+  mood-2: "#e5493a"
+  mood-2-container: "#f8e5e0"
+  on-mood-2-container: "#93352e"
+  mood-3: "#6d5ae6"
+  mood-3-container: "#eae7f5"
+  on-mood-3-container: "#4b4095"
+  mood-4: "#e0558f"
+  mood-4-container: "#f8e6eb"
+  on-mood-4-container: "#903d61"
+  mood-5: "#c98d00"
+  mood-5-container: "#f5edd9"
+  on-mood-5-container: "#825e0b"
+  mood-6: "#2a84d6"
+  mood-6-container: "#e2ecf3"
+  on-mood-6-container: "#23598b"
+typography:
+  headline-md:
+    fontFamily: "'Songti SC', 'STSong', ui-serif, serif"
+    fontSize: 22px
+    fontWeight: 700
+    lineHeight: 28px
+    letterSpacing: 1px
+  headline-sm:
+    fontFamily: "'Songti SC', 'STSong', ui-serif, serif"
+    fontSize: 18px
+    fontWeight: 700
+    lineHeight: 24px
+    letterSpacing: 0.5px
+  title-md:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 13px
+    fontWeight: 600
+    lineHeight: 20px
+  title-section:
+    fontFamily: "'Songti SC', 'STSong', ui-serif, serif"
+    fontSize: 12px
+    fontWeight: 600
+    lineHeight: 16px
+    letterSpacing: 0.8px
+  body-md:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
+  body-sm:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
+  label-lg:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 20px
+  label-md:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 16px
+  label-sm:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 16px
+  label-xs:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 10px
+    fontWeight: 600
+    lineHeight: 12px
+spacing:
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  xl: 24px
+  sidebar-width: 232px
+  topbar-height: 56px
+  control-height: 32px
+  icon-button: 28px
+  icon-sm: 12px
+  icon-md: 16px
+  line-strong: 2px
+  hit-target: 44px
+  row-height: 48px
+  cover-size: 40px
+  waveform-height: 24px
+  waveform-show-min: 560px
+  date-show-min: 720px
+  tag-height: 20px
+  compare-card-height: 56px
+rounded:
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 12px
+  xl: 16px
+  full: 999px
+components:
+  app-sidebar:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-variant}"
+    width: "{spacing.sidebar-width}"
+  brand:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-sm}"
+  brand-logo:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    rounded: "{rounded.sm}"
+    size: 24px
+  search-field:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  search-field-placeholder:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+  sidebar-section-label:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.title-section}"
+    height: "{spacing.control-height}"
+  nav-item:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  nav-item-hover:
+    backgroundColor: "{colors.state-hover}"
+  nav-item-active:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+  nav-item-count:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.label-sm}"
+  nav-item-active-count:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface-variant}"
+  nav-item-drop-target:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.on-primary-container}"
+  nav-item-input:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.label-lg}"
+  page-title:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-md}"
+  page-title-count:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+  button-primary:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    typography: "{typography.title-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  button-tool:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  button-tool-hover:
+    backgroundColor: "{colors.state-hover}"
+  button-ghost:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.icon-button}"
+  button-ghost-hover:
+    backgroundColor: "{colors.state-hover-strong}"
+  button-ghost-disabled:
+    textColor: "{colors.on-disabled}"
+  icon-button:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-subtle}"
+    rounded: "{rounded.full}"
+    size: "{spacing.icon-button}"
+  icon-button-hover:
+    backgroundColor: "{colors.state-hover-strong}"
+  icon-button-on:
+    textColor: "{colors.primary}"
+  icon-button-disabled:
+    textColor: "{colors.on-disabled}"
+  switch:
+    backgroundColor: "{colors.outline-strong}"
+    rounded: "{rounded.full}"
+    width: 28px
+    height: 16px
+  switch-on:
+    backgroundColor: "{colors.primary}"
+  switch-knob:
+    backgroundColor: "{colors.surface-container}"
+    rounded: "{rounded.full}"
+    size: "{spacing.icon-sm}"
+  slider:
+    backgroundColor: "{colors.outline-strong}"
+    rounded: "{rounded.full}"
+    width: 72px
+    height: "{spacing.xs}"
+  slider-filled:
+    backgroundColor: "{colors.on-surface-variant}"
+  slider-thumb:
+    backgroundColor: "{colors.surface-container}"
+    rounded: "{rounded.full}"
+    size: "{spacing.icon-sm}"
+  menu:
+    backgroundColor: "{colors.surface-container}"
+    rounded: "{rounded.lg}"
+    width: 144px
+  menu-item:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.md}"
+    height: "{spacing.control-height}"
+  menu-item-hover:
+    backgroundColor: "{colors.state-hover}"
+  menu-item-checked:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+  menu-item-check:
+    textColor: "{colors.primary}"
+  kbd:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-xs}"
+    rounded: "{rounded.xs}"
+    height: "{spacing.icon-md}"
+  list-item:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+    height: "{spacing.row-height}"
+  list-item-artist:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+  list-item-index:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+  list-item-selected-index:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.on-surface-subtle}"
+  list-item-hover:
+    backgroundColor: "{colors.state-hover}"
+  list-item-selected:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.on-surface}"
+  list-item-selected-artist:
+    backgroundColor: "{colors.primary-container}"
+    textColor: "{colors.on-surface-variant}"
+  list-item-playing:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-primary}"
+  list-item-tags:
+    width: 88px
+  list-item-date:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+    width: 40px
+  list-item-duration:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+    width: "{spacing.control-height}"
+  list-item-progress:
+    backgroundColor: "{colors.outline-strong}"
+    height: "{spacing.line-strong}"
+  list-item-progress-played:
+    backgroundColor: "{colors.primary}"
+  cover:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface-variant}"
+    rounded: "{rounded.sm}"
+    size: "{spacing.cover-size}"
+  cover-overlay:
+    backgroundColor: "{colors.scrim}"
+    textColor: "{colors.inverse-on-surface}"
+  waveform:
+    backgroundColor: "{colors.waveform}"
+    height: "{spacing.waveform-height}"
+  waveform-played:
+    backgroundColor: "{colors.primary}"
+  waveform-head:
+    backgroundColor: "{colors.on-surface}"
+    width: "{spacing.line-strong}"
+  waveform-pending:
+    backgroundColor: "{colors.outline-strong}"
+  mood-tag:
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.full}"
+    height: "{spacing.tag-height}"
+  mood-tag-1:
+    backgroundColor: "{colors.mood-1-container}"
+    textColor: "{colors.on-mood-1-container}"
+  mood-tag-2:
+    backgroundColor: "{colors.mood-2-container}"
+    textColor: "{colors.on-mood-2-container}"
+  mood-tag-3:
+    backgroundColor: "{colors.mood-3-container}"
+    textColor: "{colors.on-mood-3-container}"
+  mood-tag-4:
+    backgroundColor: "{colors.mood-4-container}"
+    textColor: "{colors.on-mood-4-container}"
+  mood-tag-5:
+    backgroundColor: "{colors.mood-5-container}"
+    textColor: "{colors.on-mood-5-container}"
+  mood-tag-6:
+    backgroundColor: "{colors.mood-6-container}"
+    textColor: "{colors.on-mood-6-container}"
+  mood-dot:
+    rounded: "{rounded.full}"
+    size: "{spacing.sm}"
+  mood-dot-1:
+    backgroundColor: "{colors.mood-1}"
+  mood-dot-2:
+    backgroundColor: "{colors.mood-2}"
+  mood-dot-3:
+    backgroundColor: "{colors.mood-3}"
+  mood-dot-4:
+    backgroundColor: "{colors.mood-4}"
+  mood-dot-5:
+    backgroundColor: "{colors.mood-5}"
+  mood-dot-6:
+    backgroundColor: "{colors.mood-6}"
+  compare-dock:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+    rounded: "{rounded.xl}"
+  compare-dock-count:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.label-sm}"
+  compare-dock-hint:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+  compare-dock-time:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-md}"
+  compare-card:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.compare-card-height}"
+  compare-card-hover:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface}"
+  compare-card-active:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+  compare-card-key-active:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+  compare-card-waveform:
+    height: "{spacing.icon-md}"
+  compare-card-remove:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    rounded: "{rounded.full}"
+    size: 20px
+  drop-slot:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.lg}"
+    height: "{spacing.compare-card-height}"
+  drop-slot-active:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-primary}"
+  tooltip:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    typography: "{typography.label-sm}"
+    rounded: "{rounded.xs}"
+    height: 20px
+  toast:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: 40px
+  toast-icon:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-success}"
+  toast-error-icon:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-error}"
+  drag-ghost:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.md}"
+    height: 40px
+  drag-ghost-cover:
+    rounded: "{rounded.xs}"
+    size: "{spacing.control-height}"
+  empty-state:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-sm}"
+    padding: 96px
+  empty-state-detail:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+  error-message:
+    backgroundColor: "{colors.error-container}"
+    textColor: "{colors.error}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+  skeleton:
+    backgroundColor: "{colors.surface-container-high}"
+    rounded: "{rounded.xs}"
+---
+
+# hiSound 设计规范：白昼
+
+这份文件是 hiSound 界面样子的唯一出处。上面 `---` 之间是令牌（颜色、字、间距、圆角、零件），下面是为什么这样定、怎么用。
+改风格只改这里，再运行 `python3 scripts/design/build_tokens.py` 生成 `web/tokens.css`；页面和零件只引用令牌，不写具体的颜色和尺寸。
+
+## Overview
+
+浅色、安静、像一本排得很密的杂志。挑配乐时眼睛要在几十首歌之间来回扫，所以界面本身退到后面：
+暖白的纸色底，墨黑的字，标题用宋体带一点书卷气，整个界面只有一种朱红点睛，用在「正在发生」的地方
+（播放进度、星标、开关、焦点、选中的比较卡）。
+
+密度优先：一行左右并排两首（很宽时三首），每首一条 48 像素高、封面 40 像素（2026-12-08 维护者选的「适中」）。
+一条里放不下时按顺序收起：先收入库日期，再收波形；情绪标签一直留着。
+
+## Colors
+
+- **朱红 Primary (#d4400a)**：唯一的点睛色。播放进度、点亮的星标、打开的开关、焦点框、选中的比较卡。不要拿它做大面积底色。
+- **文字用的朱红 (#b53608)**：正在播放那首的歌名和时长。比点睛色深一档，保证在白底上对比度够。
+- **纸色 Surface (#fbfaf7)**：主区的底。侧栏是更深一点的 #f2f0ea；浮起来的卡片、正在播放那首是纯白。
+- **墨色 On-surface (#18181b)**：正文和标题。次要文字 #505057，再次要的 #6b6b72（只用于说明、计数、占位）。
+- **反色 (#18181b 底、白字)**：选中的导航、主按钮、提示条、悬停时间——小面积的「重」元素。
+- **情绪色**：六种，按情绪新建的顺序轮着用。圆点用原色；标签的底是原色 12% 叠在纸色上，字是原色 60% 掺墨色。
+- **半透明的几种**（细线、悬停、波形底色、遮罩、禁用的字）叠在什么底上都合适，所以不写成实色；要算对比度的组合一律写成实色。
+- **禁用的字 (on-disabled)** 不要求对比度：按无障碍标准，不能操作的控件不计对比度，所以禁用零件只写字色、不和底色配对。
+- **图标的朱红**（点亮的星标、菜单里的勾）只要求 3:1（图标不是文字），所以只写字色、不和底色配对。
+
+## Typography
+
+- 西文和数字用系统字体（SF Pro），中文用苹方；标题和侧栏的分区名用宋体（Songti SC）。
+- 列表里一首的歌名 13 号半粗、行高 20，歌手 12 号、行高 16，中间空 4，三样加起来正好和 40 像素的封面一样高。
+- 序号、时长、计数一律等宽数字，上下对得齐。
+- 行高都是 4 的倍数。
+
+## Layout
+
+- 4 像素网格：边距、间距、控件高度、图标外框、栏宽都是 4 的倍数；1 像素的细线、阴影参数、胶囊圆角例外。
+- 左边栏 232 宽；顶栏 56 高，放标题、排序、悬停试听、音量、添加音乐。
+- 列表一行并排两首；每首宽到放得下波形（内容宽 `waveform-show-min` 560，加上左右留白共 584）时才再多并排一首。
+- 一首里从左到右：序号 | 封面 | 歌名和歌手 | 情绪 | 波形 | 入库 | 时长 | 三个按钮。
+- 序号按当前列表的顺序从 1 数起：左右并排的两首是 1、2，下一行 3、4。序号那一列的宽按曲库总首数的位数算（至少两位），
+  个位对齐；换到星标、情绪、搜索结果时这一列不变宽窄，封面不跳。正在播的那首，序号和歌名一起变朱红。
+  内容宽不到 560 收起波形，不到 `date-show-min` 720 收起入库日期。
+  三个按钮（星标、在访达中显示、加入比较区）平时只露出点亮的，鼠标移上来才全部出来。
+- 波形收起时，正在播的那首底下有一条细进度线（`line-strong` 粗），从歌名左边起，点它跳到那个位置。
+- 可点的东西实际点击范围不小于 `hit-target` 44 像素高，图标按钮靠透明的外扩补足。
+- 图标两档：`icon-md` 16（导航、按钮、搜索框里的图标，左边缘对齐成一列）、`icon-sm` 12（下拉箭头、播放键、移出键）。
+
+## Elevation & Depth
+
+层次主要靠底色深浅，阴影只给「浮起来」的东西，而且都很淡。
+
+| 令牌 | 值 | 用在哪 |
+| --- | --- | --- |
+| `shadow-control` | `0 1px 2px rgba(24, 24, 27, 0.24)` | 开关的圆钮、主按钮、音量滑块、比较卡的移出键 |
+| `shadow-cover` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 1px 3px rgba(24, 24, 27, 0.1)` | 封面 |
+| `shadow-raised` | `0 1px 2px rgba(24, 24, 27, 0.05), 0 4px 12px rgba(24, 24, 27, 0.06)` | 正在播放的那首、选中的比较卡 |
+| `shadow-floating` | `0 0 0 1px rgba(24, 24, 27, 0.05), 0 1px 2px rgba(24, 24, 27, 0.05), 0 12px 32px rgba(24, 24, 27, 0.1)` | 底部比较区 |
+| `shadow-overlay` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 12px 32px rgba(24, 24, 27, 0.22)` | 菜单、提示条 |
+
+## Shapes
+
+圆润但不幼稚：能做成胶囊的（导航项、按钮、搜索框、标签）都是胶囊；块状的东西按大小配圆角，
+封面 6、菜单和比较卡 12、比较区 16。
+
+一首的圆角跟着封面走：封面圆角 6 + 封面到这一条上下边的距离 4 = 10，两个圆角同心，悬停、选中时底色的边和封面看着是一套。
+所以一首不单写圆角，样式里按这个式子算；改封面大小、行高或封面圆角，它自己跟着变。
+菜单里的一项同理：菜单圆角 12 − 菜单内边距 4 = 8。
+
+## Motion
+
+动效只用来交代「状态变了」，不表演。
+
+| 令牌 | 值 | 用在哪 |
+| --- | --- | --- |
+| `motion-state-change` | `0.16s cubic-bezier(0.2, 0.8, 0.2, 1)` | 悬停、选中、开关、按钮出现 |
+| `motion-surface-enter` | `0.28s cubic-bezier(0.2, 0.8, 0.2, 1)` | 提示条进出、比较区收起展开 |
+
+## Components
+
+上面 `components` 里每个零件写了底色和字色的组合，官方检查工具会逐个算对比度（不低于 4.5:1）。
+生成样式文件时，每个零件的每一项都变成一个变量（如 `list-item-playing` 的字色是 `--list-item-playing-color`），
+零件样式按名字引用它们，所以这里改了零件的颜色、尺寸，界面跟着变。
+零件的样子以 `web/components.css` 为准（每个零件的各种状态用 `is-*` 类名区分，如 `is-hover`、`is-playing`）。
+
+## Do's and Don'ts
+
+- 要：一屏放下尽量多的歌；放不下的东西按顺序收起，不挤、不换行。
+- 要：只有「正在发生」的东西用朱红；同一屏里朱红越少越好。
+- 要：文字和底色对比度不低于 4.5:1；要算对比度的组合写成实色。
+- 不要：在页面和零件里直接写颜色、字号、阴影的具体值，一律引用令牌。
+- 不要：为了好看加大面积的渐变、毛玻璃或粗阴影；封面已经够花了，界面要素净。
