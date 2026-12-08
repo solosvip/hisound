@@ -33,6 +33,10 @@ from guard_git import list_files  # noqa: E402
 #   ('类型检查', ['npx', 'tsc', '--noEmit']),
 #   ('Swift 测试', ['swift', 'test']),
 PROJECT_CHECKS = [
+    # 设计规范（DESIGN.md）：令牌文件是不是由它生成的最新版；样式里有没有写死的颜色和尺寸；官方工具查格式和对比度（版本钉死）
+    ('令牌文件和 DESIGN.md 一致', [sys.executable, 'scripts/design/build_tokens.py', '--check']),
+    ('样式里没有写死的颜色和尺寸', [sys.executable, 'scripts/design/check_style.py']),
+    ('DESIGN.md 格式和对比度（官方工具）', [sys.executable, 'scripts/design/lint_design.py']),
 ]
 
 SHOWN = 20          # 每项最多列出多少条问题，免得刷屏

@@ -66,9 +66,22 @@ python3 -I server/server.py /path/to/your/library
 python3 scripts/check.py
 ```
 
-一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
+一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
 
 本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
+
+## 设计规范
+
+界面的颜色、字、尺寸、圆角、阴影和每个公用零件，都写在项目根的 `DESIGN.md` 里（开头两行 `---` 之间是令牌，后面是说明）。
+
+```bash
+python3 scripts/design/build_tokens.py   # 改了 DESIGN.md 之后运行：重新生成 web/tokens.css（这个文件不要手改）
+```
+
+- `web/tokens.css`：由 DESIGN.md 生成的 CSS 变量，如 `--color-primary`、`--list-item-playing-color`。
+- `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量。
+- 检查入口会查三件事：`tokens.css` 是不是由最新的 DESIGN.md 生成的；样式里有没有写死的颜色和尺寸（`scripts/design/check_style.py`）；
+  Google 官方工具（`@google/design.md`，要联网）查 DESIGN.md 的格式和每个零件的文字对比度（`scripts/design/lint_design.py`）。
 
 ## 问答台
 
