@@ -60,6 +60,9 @@ describe('问答台：缩略图和交过以后改答案', { skip }, () => {
 
     assert.match(await page.run(`document.querySelector('${opt('A')} .thumb').getAttribute('href')`), /a\.html$/, '缩略图是指向 A 原型的链接');
     await clickCenter(`${opt('A')} .thumb`);
+    for (let i = 0; i < 50 && !(await page.tabs()).some((u) => u.endsWith('/a.html')); i++) await sleep(100);
+    assert.ok((await page.tabs()).some((u) => u.endsWith('/a.html')), '点缩略图在新窗口打开了 A 的原型');
+    await page.front();                                             // 像人看完大图切回问答页；不切回来，后台的页收不到鼠标
     await sleep(900);                                               // 比网页存答案的等待（450 毫秒）长，真要改了这时已经存了
     assert.equal(await page.run(`document.querySelector('${opt('A')} input').checked`), false, 'A 没被选上');
     assert.equal(await page.run(`document.querySelector('${opt('B')} input').checked`), true, 'B 还选着');
