@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
+from tests.images import make_png
+
 SERVER = Path(__file__).resolve().parent.parent / 'server' / 'server.py'
 
 
@@ -68,13 +70,20 @@ class StartupTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-class ServerTest(unittest.TestCase):
+class RunningServer(unittest.TestCase):
+    """底座：用临时曲库起一个服务，测试用 call() 去问它。子类在 prepare() 里布置启动前要有的东西（比如本机设置）。"""
+
+    @classmethod
+    def prepare(cls):
+        pass
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix='hisound-test-'))
         cls.lib = cls.tmp / 'lib'
         cls.lib.mkdir()
         make_library(cls.lib)
+        cls.prepare()
         cls.port = free_port()
         env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
         cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -116,6 +125,8 @@ class ServerTest(unittest.TestCase):
     def origin(self):
         return f'http://127.0.0.1:{self.port}'
 
+
+class ServerTest(RunningServer):
     def test_lists_songs_with_metadata(self):
         code, _, data = self.call('GET', '/api/songs')
         self.assertEqual(code, 200)
@@ -124,6 +135,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((songs['甲']['title'], songs['甲']['artist'], songs['甲']['hasCover']), ('甲', '歌手甲', True))
         self.assertFalse(songs['乙']['hasCover'])
         self.assertEqual(songs['乙']['artist'], '')
+
+    def test_cover_without_pool_is_the_songs_own(self):
+        code, _, data = self.call('GET', '/cover/甲')
+        self.assertEqual((code, data), (200, (self.lib / '甲' / '封面.jpg').read_bytes()))
+        self.assertEqual(self.call('GET', '/cover/乙')[0], 404)
 
     def test_audio_range_returns_partial_content(self):
         size = (self.lib / '乙' / 'b.m4a').stat().st_size
@@ -184,6 +200,58 @@ class ServerTest(unittest.TestCase):
         peaks = json.loads(data)
         self.assertEqual((code, len(peaks)), (200, 120))
         self.assertTrue(all(0 <= v <= 100 for v in peaks))
+
+
+@unittest.skipUnless(Path('/usr/bin/sips').is_file(), '要用 macOS 自带的 sips')
+class CoverPoolServerTest(RunningServer):
+    """本机设置里写了 coverPool：每首歌的缩略图和大图都换成池里分到的那张（工单-003）。"""
+
+    @classmethod
+    def prepare(cls):
+        pool = cls.tmp / '封面池'
+        make_png(pool / '红.png', (200, 30, 40))
+        make_png(pool / '中国' / '绿.png', (30, 160, 90))
+        (cls.tmp / 'data').mkdir()
+        (cls.tmp / 'data' / 'settings.json').write_text(json.dumps({'coverPool': str(pool)}), encoding='utf-8')
+
+    def test_every_song_shows_a_different_pool_cover(self):
+        songs = {s['id']: s for s in json.loads(self.call('GET', '/api/songs')[2])['songs']}
+        self.assertTrue(songs['乙']['hasCover'], '乙自己没有封面，开了封面池也要有')
+        big = {}
+        for sid in ('甲', '乙'):
+            code, h, big[sid] = self.call('GET', f'/cover/{sid}')
+            self.assertEqual((code, h['Content-Type']), (200, 'image/jpeg'))
+            copies = [f.read_bytes() for f in (self.tmp / 'data' / 'cover-pool').glob('*.jpg')]
+            self.assertIn(big[sid], copies, f'{sid} 的大图要是池里分到的那张，不是歌曲自带的封面')
+            code, _, thumb = self.call('GET', f'/thumb/{sid}')
+            self.assertEqual((code, thumb[:2]), (200, b'\xff\xd8'))
+        self.assertNotEqual(big['甲'], big['乙'], '池里有两张图、曲库两首歌，不该重样')
+
+    def test_unchanged_cover_answers_304(self):
+        code, h, _ = self.call('GET', '/thumb/甲')
+        self.assertEqual(code, 200)
+        self.assertIn('no-cache', h['Cache-Control'], '封面会换（比如开了封面池），浏览器每次都要问一句')
+        code, h304, body = self.call('GET', '/thumb/甲', headers={'If-None-Match': h['ETag']})
+        self.assertEqual((code, body), (304, b''))
+        self.assertNotIn('Content-Length', h304, 'HTTP 规定 304 不能写「长度 0」')
+
+
+class EmptyCoverPoolServerTest(RunningServer):
+    """设了封面池、但池里一张图都没有：和没设一样，没有自带封面的歌要标成没有封面，界面才画占位图而不是空白格。"""
+
+    @classmethod
+    def prepare(cls):
+        pool = cls.tmp / '空的封面池'
+        pool.mkdir()
+        (pool / 'desktop.ini').write_text('[.ShellClassInfo]')
+        (cls.tmp / 'data').mkdir()
+        (cls.tmp / 'data' / 'settings.json').write_text(json.dumps({'coverPool': str(pool)}), encoding='utf-8')
+
+    def test_falls_back_to_own_covers(self):
+        songs = {s['id']: s for s in json.loads(self.call('GET', '/api/songs')[2])['songs']}
+        self.assertEqual((songs['甲']['hasCover'], songs['乙']['hasCover']), (True, False))
+        code, _, data = self.call('GET', '/cover/甲')
+        self.assertEqual((code, data), (200, (self.lib / '甲' / '封面.jpg').read_bytes()))
 
 
 class NoLibraryTest(unittest.TestCase):                             # 不能也叫 StartupTest：同名的类会把上面那个盖掉，上面的测试就不跑了
