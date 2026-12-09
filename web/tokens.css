@@ -90,7 +90,8 @@
   --spacing-waveform-bar: 2px;
   --spacing-waveform-bar-gap: 3px;
   --spacing-waveform-show-min: 560px;
-  --spacing-date-show-min: 720px;
+  --spacing-tags-show-min: 440px;
+  --spacing-actions-inline-min: 380px;
   --spacing-tag-height: 20px;
   --spacing-compare-card-height: 56px;
 
@@ -184,6 +185,12 @@
   --button-primary-letter-spacing: var(--letter-spacing-title-md);
   --button-primary-rounded: var(--rounded-full);
   --button-primary-height: var(--spacing-control-height);
+  --button-danger-background: var(--color-error);
+  --button-danger-color: var(--color-on-error);
+  --button-danger-font: var(--font-title-md);
+  --button-danger-letter-spacing: var(--letter-spacing-title-md);
+  --button-danger-rounded: var(--rounded-full);
+  --button-danger-height: var(--spacing-control-height);
   --button-tool-background: var(--color-surface);
   --button-tool-color: var(--color-on-surface-variant);
   --button-tool-font: var(--font-label-lg);
@@ -206,6 +213,8 @@
   --icon-button-hover-background: var(--color-state-hover-strong);
   --icon-button-on-color: var(--color-primary);
   --icon-button-disabled-color: var(--color-on-disabled);
+  --icon-button-danger-hover-background: var(--color-error-container);
+  --icon-button-danger-hover-color: var(--color-error);
   --switch-background: var(--color-outline-strong);
   --switch-rounded: var(--rounded-full);
   --switch-width: 28px;
@@ -235,6 +244,10 @@
   --menu-item-checked-background: var(--color-surface-container);
   --menu-item-checked-color: var(--color-on-surface);
   --menu-item-check-color: var(--color-primary);
+  --menu-item-danger-background: var(--color-surface-container);
+  --menu-item-danger-color: var(--color-error);
+  --menu-item-danger-hover-background: var(--color-error-container);
+  --menu-item-danger-hover-color: var(--color-error);
   --kbd-background: var(--color-surface-container);
   --kbd-color: var(--color-on-surface-variant);
   --kbd-font: var(--font-label-xs);
@@ -264,11 +277,6 @@
   --list-item-playing-background: var(--color-surface-container);
   --list-item-playing-color: var(--color-on-surface-primary);
   --list-item-tags-width: 88px;
-  --list-item-date-background: var(--color-surface);
-  --list-item-date-color: var(--color-on-surface-variant);
-  --list-item-date-font: var(--font-body-sm);
-  --list-item-date-letter-spacing: var(--letter-spacing-body-sm);
-  --list-item-date-width: 40px;
   --list-item-duration-background: var(--color-surface);
   --list-item-duration-color: var(--color-on-surface-variant);
   --list-item-duration-font: var(--font-body-sm);
@@ -371,6 +379,17 @@
   --toast-icon-color: var(--color-inverse-success);
   --toast-error-icon-background: var(--color-inverse-surface);
   --toast-error-icon-color: var(--color-inverse-error);
+  --dialog-background: var(--color-surface-container);
+  --dialog-color: var(--color-on-surface);
+  --dialog-font: var(--font-headline-sm);
+  --dialog-letter-spacing: var(--letter-spacing-headline-sm);
+  --dialog-rounded: var(--rounded-xl);
+  --dialog-width: 400px;
+  --dialog-detail-background: var(--color-surface-container);
+  --dialog-detail-color: var(--color-on-surface-variant);
+  --dialog-detail-font: var(--font-body-md);
+  --dialog-detail-letter-spacing: var(--letter-spacing-body-md);
+  --dialog-scrim-background: var(--color-scrim);
   --drag-ghost-background: var(--color-inverse-surface);
   --drag-ghost-color: var(--color-inverse-on-surface);
   --drag-ghost-font: var(--font-label-lg);
