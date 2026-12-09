@@ -98,6 +98,8 @@ button:disabled { cursor: default; }
 .button-primary:hover, .button-primary.is-hover { filter: brightness(1.25); }
 .button-primary:active, .button-primary.is-pressed { transform: translateY(1px); }
 .button-primary.is-loading { cursor: progress; filter: none; transform: none; }
+.button-primary:disabled:not(.is-loading) { background: var(--button-primary-disabled-background); color: var(--button-primary-disabled-color);
+  box-shadow: none; filter: none; transform: none; }
 
 /* 红色的确认：只给找不回来的动作（确认框里的「永久删除」） */
 .button-danger { position: relative; display: inline-flex; align-items: center; height: var(--button-danger-height); padding: 0 var(--spacing-lg);
@@ -365,56 +367,6 @@ button:disabled { cursor: default; }
   border-radius: var(--drag-ghost-rounded); background: var(--drag-ghost-background); color: var(--drag-ghost-color); font: var(--drag-ghost-font);
   letter-spacing: var(--drag-ghost-letter-spacing); white-space: nowrap; }
 .drag-ghost img { width: var(--drag-ghost-cover-size); height: var(--drag-ghost-cover-size); border-radius: var(--drag-ghost-cover-rounded); }
-
-/* ===== 确认框：找不回来的动作先问一句。遮罩盖住整页，卡片从下面浮上来 ===== */
-/* 卡片的位置由 dialog.js 按整像素算（居中算出半个像素时文字会发虚），这里只管窗口太小时能滚 */
-.dialog-scrim { position: fixed; inset: 0; z-index: 60; overflow: auto; padding-bottom: var(--spacing-xl);
-  background: var(--dialog-scrim-background); opacity: 0; transition: opacity var(--motion-surface-enter); }
-.dialog-scrim.is-open { opacity: 1; }
-.dialog { outline: none; width: var(--dialog-width); max-width: calc(100% - var(--spacing-xl) * 2); padding: var(--spacing-xl);
-  border-radius: var(--dialog-rounded);
-  background: var(--dialog-background); color: var(--dialog-color); box-shadow: var(--shadow-overlay);
-  transform: translateY(var(--spacing-sm)); transition: transform var(--motion-surface-enter); }
-.dialog-scrim.is-open .dialog { transform: none; }
-.dialog-title { font: var(--dialog-font); letter-spacing: var(--dialog-letter-spacing); overflow-wrap: anywhere; }
-.dialog-detail { margin-top: var(--spacing-sm); font: var(--dialog-detail-font); letter-spacing: var(--dialog-detail-letter-spacing);
-  color: var(--dialog-detail-color); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: var(--spacing-sm); margin-top: var(--spacing-xl); }
-
-/* ===== 详情框：左边大封面，右边歌名、歌手、专辑（三个框连标签 180 高，和封面上下对齐），下面隔一条细线是只读的详情 ===== */
-.details-dialog { width: var(--details-dialog-width); }
-.details-body { display: grid; grid-template-columns: var(--details-cover-size) minmax(0, 1fr); gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
-.details-side { display: flex; flex-direction: column; gap: var(--spacing-sm); }
-.details-cover { position: relative; display: grid; place-items: center; width: var(--details-cover-size); height: var(--details-cover-size);
-  overflow: hidden; border-radius: var(--details-cover-rounded); background: var(--details-cover-background); color: var(--details-cover-color);
-  box-shadow: var(--shadow-cover); transition: box-shadow var(--motion-state-change); }
-.details-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity var(--motion-surface-enter); }
-.details-cover img.is-entering { opacity: 0; }
-.details-cover.is-loading > * { animation: pulse 1.4s ease-in-out infinite; }
-.details-cover.is-over { box-shadow: var(--shadow-cover), 0 0 0 var(--spacing-line-strong) var(--color-primary); }
-.details-cover-tools { display: flex; justify-content: space-between; margin: 0 calc(var(--spacing-md) * -1); }   /* 字和封面两边对齐 */
-@media (prefers-reduced-motion: reduce) { .details-cover img { transition: none; } .details-cover.is-loading > * { animation: none; } }
-.details-fields { display: flex; flex-direction: column; gap: var(--spacing-md); }
-.details-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--spacing-sm) var(--spacing-lg);
-  margin: var(--spacing-xl) 0 0; padding-top: var(--spacing-lg); border-top: 1px solid var(--color-outline);
-  font: var(--details-meta-font); letter-spacing: var(--details-meta-letter-spacing); color: var(--details-meta-color); }
-.details-meta-label { color: var(--details-meta-label-color); white-space: nowrap; }
-.details-meta dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.details-meta dd.is-wide { grid-column: span 3; }
-.details-meta dd.is-wrap { white-space: normal; overflow-wrap: anywhere; }
-.details-dialog .error-message { margin-top: var(--spacing-lg); }
-.details-dialog .dialog-actions { align-items: center; }
-.details-dialog .dialog-actions .button-ghost { margin: 0 auto 0 calc(var(--spacing-md) * -1); }   /* 字和上面的详情左边对齐，悬停的底色往外伸 */
-
-/* ===== 输入框：上面一行小字标签，下面一条胶囊框；聚焦时和搜索框一样描朱红 ===== */
-.text-field { display: flex; flex-direction: column; gap: var(--spacing-xs); }
-.text-field-label { font: var(--text-field-label-font); letter-spacing: var(--text-field-label-letter-spacing); color: var(--text-field-label-color); }
-.text-field input { width: 100%; height: var(--text-field-height); padding: 0 var(--spacing-md); border-radius: var(--text-field-rounded); outline: none;
-  background: var(--text-field-background); color: var(--text-field-color); font: var(--text-field-font); letter-spacing: var(--text-field-letter-spacing);
-  box-shadow: inset 0 0 0 1px var(--color-outline-strong); transition: box-shadow var(--motion-state-change); }
-.text-field input::placeholder { color: var(--text-field-placeholder-color); }
-.text-field input:disabled { color: var(--text-field-disabled-color); }
-.text-field.is-error input { box-shadow: inset 0 0 0 1px var(--color-error), 0 0 0 3px var(--color-error-container); }
 
 /* ===== 空、出错 ===== */
 .empty-state { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: var(--spacing-sm);

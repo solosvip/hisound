@@ -115,22 +115,30 @@ export function solidPng(rgb, size = 8) {
 }
 
 /** 用假曲库起一个服务。coverPool：[[红, 绿, 蓝], …] 时开着封面池，池里放这几张纯色小图。
-    返回 { url, stop() }；起不来时临时文件已经清掉。 */
-export async function startServer(songs, { coverPool } = {}) {
+    认歌一律用不联网的假识别：shazam 是它的查表 {音频内容的 SHA256: { title, artist, … }}（见 server/recognizer.py 的 FakeShazam）。
+    jianying：{ 文件名: 内容 } 时当成剪映的缓存文件夹。返回 { url, stop() }；起不来时临时文件已经清掉。 */
+export async function startServer(songs, { coverPool, shazam = {}, jianying } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'hisound-page-'));
   try {
     const lib = join(tmp, 'lib');
     mkdirSync(lib);
     makeLibrary(lib, songs);
+    const settings = {};
     if (coverPool) {
-      const pool = join(tmp, 'pool');
-      mkdirSync(pool);
-      mkdirSync(join(tmp, 'data'));
-      coverPool.forEach((rgb, i) => writeFileSync(join(pool, `${i}.png`), solidPng(rgb)));
-      writeFileSync(join(tmp, 'data', 'settings.json'), JSON.stringify({ coverPool: pool }));
+      settings.coverPool = join(tmp, 'pool');
+      mkdirSync(settings.coverPool);
+      coverPool.forEach((rgb, i) => writeFileSync(join(settings.coverPool, `${i}.png`), solidPng(rgb)));
     }
+    if (jianying) {
+      settings.jianyingMusic = join(tmp, 'jianying');
+      mkdirSync(settings.jianyingMusic);
+      Object.entries(jianying).forEach(([name, content]) => writeFileSync(join(settings.jianyingMusic, name), content));
+    }
+    mkdirSync(join(tmp, 'data'));
+    writeFileSync(join(tmp, 'data', 'settings.json'), JSON.stringify(settings));
+    writeFileSync(join(tmp, 'fake-shazam.json'), JSON.stringify(shazam));
     const { proc, url } = await launchServer(() => ['-I', join(ROOT, 'server', 'server.py')],
-      { ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data') }, '/api/songs');
+      { ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data'), HISOUND_FAKE_SHAZAM: join(tmp, 'fake-shazam.json') }, '/api/songs');
     return {
       url,
       async stop() {

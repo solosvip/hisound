@@ -1,12 +1,13 @@
-/* 顶栏：标题和首数，排序菜单、悬停试听开关、音量（「添加音乐」等添加新歌的流程做好再放）。
+/* 顶栏：标题和首数，添加音乐、排序菜单、悬停试听开关、音量。
    下面正在显示的那一块往下滚了，顶栏底下出一条细线。带 data-for 的部分只在看音乐时出现。 */
 import { $, $$ } from './dom.js';
 import { icon } from './icons.js';
 import { SORTS } from './library.js';
 
-/** scrollers：顶栏下面可能显示的几块（同一时间只显示一块）。on：{ sort(名字), hover(开不开), volume(0～1) }。返回 paint。 */
+/** scrollers：顶栏下面可能显示的几块（同一时间只显示一块）。on：{ add() 点了添加音乐, sort(名字), hover(开不开), volume(0～1) }。返回 paint。 */
 export function mountTopbar(el, scrollers, on) {
   el.innerHTML = `<div class="page-title"><h1></h1><span class="page-title-count"></span></div><div class="spacer"></div>
+    <button class="button-tool" data-act="add" data-for="music">${icon('plus')}添加音乐</button>
     <div class="menu-anchor" data-for="music"><button class="button-tool" data-act="sort" aria-haspopup="menu" aria-expanded="false">
         ${icon('sort')}<span class="sort-label"></span>${icon('chev', true)}</button>
       <div class="menu" role="menu">${Object.entries(SORTS).map(([key, s]) => `<button class="menu-item" role="menuitemradio" data-sort="${key}">`
@@ -46,6 +47,7 @@ export function mountTopbar(el, scrollers, on) {
       sortButton.focus();
     }
   }, true);
+  $('[data-act="add"]', el).addEventListener('click', () => on.add());
   $('[data-act="hover"]', el).addEventListener('click', (e) => on.hover(e.currentTarget.getAttribute('aria-pressed') !== 'true'));
   volume.addEventListener('input', () => {
     volume.style.setProperty('--v', `${volume.value}%`);

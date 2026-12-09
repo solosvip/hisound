@@ -85,7 +85,11 @@ class RunningServer(unittest.TestCase):
         make_library(cls.lib)
         cls.prepare()
         cls.port = free_port()
-        env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
+        fake = cls.tmp / 'fake-shazam.json'                       # 测试一律用不联网的假识别（查表，见 server/recognizer.py 的 FakeShazam）
+        if not fake.exists():
+            fake.write_text('{}')
+        env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port),
+               'HISOUND_FAKE_SHAZAM': str(fake)}
         cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         last_error = None
         for _ in range(100):
@@ -160,7 +164,7 @@ class ServerTest(RunningServer):
                 self.assertIn(b'/app/main.js', body)
         code, headers, _ = self.call('GET', '/new')
         self.assertEqual((code, headers['Location']), (302, '/'), '新页面以前的地址转到首页')
-        for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/app/main.js', 'text/javascript')):
+        for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/dialogs.css', 'text/css'), ('/app/main.js', 'text/javascript')):
             with self.subTest(path=path):
                 code, headers, _ = self.call('GET', path)
                 self.assertEqual((code, headers['Content-Type'].split(';')[0]), (200, kind))
