@@ -150,8 +150,11 @@ def change_cover(song, body, path):
         if not fp:
             return 409, {'ok': False, 'error': '封面池里没有别的图了' if POOL.folder else '没开封面池'}
         return 200, {'ok': True, 'image': fp}
+    old = cover_of(song)
     if not POOL.choose(song['id'], str(body.get('image'))):
         return 409, {'ok': False, 'error': '这张图找不到了，再选一次试试'}
+    if old and old != cover_of(song):
+        MEDIA.forget_thumb(song, old)                                # 旧封面的缩略图不留着
     return 200, {'ok': True, 'song': public_song(song, MOODS.snapshot())}
 
 

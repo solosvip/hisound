@@ -84,7 +84,8 @@ export function openDetails(song, { saved, pool = false }) {
     }
   }
 
-  /** 先换封面（不碰曲库），再改字。只发真改了的项：详情文件里本来没有的项（比如没写专辑）留空不算改。什么都没改就关上，不写曲库。 */
+  /** 先改字，再换封面：改字没成就什么都没动。只发真改了的项：详情文件里本来没有的项（比如没写专辑）留空不算改。
+      什么都没改就关上，不写曲库。挑的就是现在这张也照样存：存了就记成自己选的，关掉封面池也还是它。 */
   function save() {
     if (busy) return;
     const values = Object.fromEntries(FIELDS.map(([key]) => [key, input(key).value.trim()]));
@@ -94,10 +95,15 @@ export function openDetails(song, { saved, pool = false }) {
     const edit = Object.keys(changed).length > 0;
     run('save', async () => {
       const image = await picker.chosen();                 // 换图还在路上就等它换好
-      if (image && image !== song.coverKey) {
-        result = [(await setCover(song.id, image)).song, 'cover'];   // 换好了：后面改字出错、点了取消，列表也要换上新封面
+      if (edit) result = [(await saveDetails(song.id, changed)).song, 'edit'];   // 改好了：后面换封面出错、点了取消，列表也要换上新名字
+      if (image) {
+        try {
+          result = [(await setCover(song.id, image)).song, edit ? 'edit' : 'cover'];
+        } catch (e) {
+          throw edit ? new Error(`歌名、歌手、专辑改好了，封面没换成：${e.message}`) : e;
+        }
       }
-      return edit ? [(await saveDetails(song.id, changed)).song, 'edit'] : result;
+      return result;
     });
   }
 

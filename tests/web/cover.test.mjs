@@ -69,6 +69,25 @@ describe('新页面：详情框里换封面', { skip }, () => {
     assert.match(await page.run(text('.toast')), /换好了封面/);
   });
 
+  test('同时改了歌名、换了封面，改歌名没成：封面也没换，框里说为什么', async () => {
+    const before = (await stored('晚风')).coverKey;
+    await openDetails('晚风');
+    await page.type(`${DIALOG} input[name="title"]`, '晚风（新）');
+    await page.click(`${DIALOG} [data-act="shuffle"]`);
+    await page.waitFor(previewing, '框里换上了预览');
+    await page.failRequests('/api/details');
+    try {
+      await page.click(`${DIALOG} [data-act="save"]`);
+      await page.waitFor(`!document.querySelector('${DIALOG} .error-message').hidden`, '框里出错条');
+    } finally {
+      await page.failRequests('/api/details', false);
+    }
+    assert.equal((await stored('晚风')).coverKey, before, '先改字，改字没成就什么都没动');
+    await page.key('Escape');
+    await page.waitFor(`!${open}`, '框关上');
+    assert.equal((await stored('晚风')).title, '晚风');
+  });
+
   test('把一张图片拖到大封面上：先预览，保存后换上；不是图片就在框里说', async () => {
     await openDetails('Neon Drift');
     await page.run(dropFile(Buffer.from('just text'), '说明.txt', 'text/plain'));

@@ -6,6 +6,7 @@
                     第一次用 sips 缩成 JPEG 存起来；缩不了就退回原图
   peaks(歌)         这首的波形：BINS 个 0～100 的整数
   files(歌, 封面图们)  这首在缓存里的文件（删歌时一起删）：波形，和这些封面图各自的缩略图
+  forget_thumb(歌, 封面图)  这首不再用这张封面了（换了封面）：删掉它的缩略图，删歌时就不会漏下旧的
   warm(歌们)        后台把这些歌的波形先算好（低优先级、3 个线程），第一次打开列表就不用等
 「歌」是服务读曲库得到的一首：要有 id 和 _audio（音频文件）。
 """
@@ -98,6 +99,12 @@ class MediaCache:
             except OSError:
                 pass                                              # 源文件已经不在了，算不出缓存名
         return found
+
+    def forget_thumb(self, song: dict, src: Path) -> None:
+        try:
+            (self.thumbs / f'{cache_key(song, src)}.jpg').unlink(missing_ok=True)
+        except OSError:
+            pass                                                  # 那张图已经不在了，算不出缓存名
 
     def warm(self, songs) -> None:
         from concurrent.futures import ThreadPoolExecutor

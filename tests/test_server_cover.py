@@ -46,6 +46,9 @@ class CoverChangeServerTest(CoverCalls):
     def test_shuffle_previews_and_only_saving_changes_the_cover(self):
         own = (self.lib / '甲' / '封面.jpg').read_bytes()
         before = self.call('GET', '/cover/甲')[2]
+        self.assertEqual(self.call('GET', '/thumb/甲')[0], 200)
+        thumbs = self.tmp / 'data' / 'cache' / 'thumbs'
+        old_thumbs = set(thumbs.glob('*.jpg'))
         code, res = self.post('/api/cover/shuffle', {'id': '甲', 'seen': []})
         self.assertEqual(code, 200, res)
         fp = res['image']
@@ -58,6 +61,7 @@ class CoverChangeServerTest(CoverCalls):
         self.assertEqual((code, res['song']['coverKey']), (200, fp), res)
         self.assertEqual(self.listed('甲')['coverKey'], fp, '列表接口带着这张的编号：界面靠它换掉旧的缩略图')
         self.assertEqual(self.call('GET', '/cover/甲')[2], self.copy(fp))
+        self.assertFalse(old_thumbs & set(thumbs.glob('*.jpg')), '换了封面，旧那张的缩略图删掉，删歌时不会漏下')
         self.assertEqual(self.call('GET', '/thumb/甲')[0], 200)
         self.assertEqual((self.lib / '甲' / '封面.jpg').read_bytes(), own, '曲库里的封面一个字节都不改')
 
