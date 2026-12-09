@@ -1,10 +1,12 @@
 """封面池（工单-003）：hiSound 里每首歌显示的封面，从使用者指定的一个图片文件夹里随机分一张，分了就不再变。
 
-对外三个入口，都以 CoverPool(图片文件夹, 存放处) 开头：
-  cover_for(歌的编号)  这首歌显示的图（存放处里副本的路径）；第一次问时现分一张。给不出就是 None，由调用方退回歌曲自带的封面
+对外四个入口，都以 CoverPool(图片文件夹, 存放处) 开头：
+  cover_for(歌的编号)  这首歌显示的图（存放处里副本的路径）；第一次问时现分一张。给不出就是 None，由调用方退回歌曲自带的封面。
+                       加 assign=False 只看分好的那张、不现分（删歌时找缓存用）
   can_cover(歌的编号)  给不给得出图（不现分）：列表接口用它告诉界面这首有没有封面
   warm(歌的编号们)     先把这些歌都分好（服务启动后在后台跑）
-没设文件夹时三个都什么也不做。曲库里的文件一律不碰。
+  release(歌的编号)    这首歌被删了：分给它的图放回池里，留给新歌；没有别的歌用这张时，副本也删掉
+没设文件夹时 cover_for、can_cover、warm 什么也不做；release 照样清记录（设置去掉以后删的歌，也不该占着图）。曲库里的文件一律不碰。
 
 存放处（hiSound 用 data/cover-pool/）里有两样东西：
   assigned.json  歌的编号 → 图的指纹、分配时图在文件夹里的位置（只给人看）、分配时间
@@ -80,12 +82,14 @@ class CoverPool:
         self._listing: tuple[float, dict[str, Path]] | None = None
         self._bad: set[str] = set()                               # 这次运行里打不开的图
 
-    def cover_for(self, song_id: str) -> Path | None:
+    def cover_for(self, song_id: str, assign: bool = True) -> Path | None:
         if not self.folder:
             return None
         ready = self._ready(song_id)
         if ready:
             return ready                                          # 分好的直接给，不和正在分新图的排队
+        if not assign:
+            return self._ready(song_id) if self._ensure_loaded() else None
         with self._lock:
             records = self._load()
             if records is None:
@@ -102,12 +106,7 @@ class CoverPool:
             return self._assign(song_id)
 
     def can_cover(self, song_id: str) -> bool:
-        if not self.folder:
-            return False
-        if self._records is None and not self._broken:
-            with self._lock:                                      # 只有第一次要读记录时才排队；列表接口一次问几百首，不能每首都等
-                self._load()
-        if self._broken:
+        if not self.folder or not self._ensure_loaded():
             return False
         return self._ready(song_id) is not None or bool(self._images())
 
@@ -121,6 +120,23 @@ class CoverPool:
                 self.cover_for(song_id)
             except Exception as e:                                # 一首出错不挡别的歌
                 print(f'封面池：给 {song_id} 分封面时出错：{e}', file=sys.stderr)
+
+    def release(self, song_id: str) -> None:
+        with self._lock:
+            records = self._load()
+            rec = (records or {}).pop(song_id, None)
+            if not rec:
+                return
+            self._save()
+            if not any(r['image'] == rec['image'] for r in records.values()):
+                self._copy_path(rec['image']).unlink(missing_ok=True)
+
+    def _ensure_loaded(self) -> bool:
+        """分配记录读进来了没有：只有第一次读时排队（列表接口一次问几百首，不能每首都等）。记录坏了返回 False。"""
+        if self._records is None and not self._broken:
+            with self._lock:
+                self._load()
+        return not self._broken
 
     def _ready(self, song_id: str) -> Path | None:
         """已经分好、副本也在：直接给。只读，不用锁。"""

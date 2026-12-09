@@ -236,6 +236,20 @@ class CoverPoolServerTest(RunningServer):
         self.assertNotIn('Content-Length', h304, 'HTTP 规定 304 不能写「长度 0」')
 
 
+    def test_deleting_a_song_gives_its_cover_back(self):
+        for sid in ('甲', '乙'):                                   # 先让甲乙分好（启动后的预分可能还没跑完），丙不会抢走他们的图
+            self.assertEqual(self.call('GET', f'/cover/{sid}')[0], 200)
+        d = self.lib / '丙'
+        d.mkdir()
+        (d / 'c.m4a').write_bytes(b'3' * 1024)
+        (d / '歌曲详情.json').write_text(json.dumps({'歌名': '丙', '音频文件': 'c.m4a'}, ensure_ascii=False), encoding='utf-8')
+        self.assertEqual(self.call('GET', '/cover/丙')[0], 200)
+        assigned = self.tmp / 'data' / 'cover-pool' / 'assigned.json'
+        self.assertIn('丙', json.loads(assigned.read_text(encoding='utf-8'))['songs'])
+        self.assertEqual(self.call('POST', '/api/delete', {'ids': ['丙']}, {'Origin': self.origin})[0], 200)
+        self.assertNotIn('丙', json.loads(assigned.read_text(encoding='utf-8'))['songs'], '删了的歌不该再占着池里的图')
+
+
 class EmptyCoverPoolServerTest(RunningServer):
     """设了封面池、但池里一张图都没有：和没设一样，没有自带封面的歌要标成没有封面，界面才画占位图而不是空白格。"""
 
@@ -252,6 +266,100 @@ class EmptyCoverPoolServerTest(RunningServer):
         self.assertEqual((songs['甲']['hasCover'], songs['乙']['hasCover']), (True, False))
         code, _, data = self.call('GET', '/cover/甲')
         self.assertEqual((code, data), (200, (self.lib / '甲' / '封面.jpg').read_bytes()))
+
+
+class DeleteServerTest(RunningServer):
+    """真删除（工单-004）：删掉曲库里这首的整个文件夹，清掉星标和缓存，记一行删除记录。每条测试自己加一首来删。"""
+
+    def add_song(self, name, real_audio=False, cover=False):
+        d = self.lib / name
+        d.mkdir()
+        if real_audio:
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=2', '-c:a', 'aac', str(d / 'x.m4a')], check=True)
+        else:
+            (d / 'x.m4a').write_bytes(b'2' * 1024)
+        info = {'歌名': name, '歌手': '歌手丙', '音频文件': 'x.m4a'} | ({'封面文件': '封面.png'} if cover else {})
+        if cover:
+            make_png(d / '封面.png', (90, 60, 200), 64)
+        (d / '歌曲详情.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
+        return d
+
+    def delete(self, ids, headers=None):
+        return self.call('POST', '/api/delete', {'ids': ids}, {'Origin': self.origin} if headers is None else headers)
+
+    def listed(self):
+        return {s['id'] for s in json.loads(self.call('GET', '/api/songs')[2])['songs']}
+
+    def test_deletes_the_folder_and_the_star_and_records_it(self):
+        d = self.add_song('要删的歌')
+        self.assertIn('要删的歌', self.listed())
+        self.call('POST', '/api/star', {'id': '要删的歌', 'on': True}, {'Origin': self.origin})
+        code, _, body = self.delete(['要删的歌'])
+        res = json.loads(body)
+        self.assertEqual((code, res['ok'], res['deleted']), (200, True, ['要删的歌']))
+        self.assertFalse(d.exists(), '曲库里这首的文件夹要真的没了')
+        self.assertEqual(list(self.lib.glob('.删除中-要删的歌*')), [], '删干净了，不留隐藏文件夹')
+        self.assertNotIn('要删的歌', self.listed())
+        self.assertNotIn('要删的歌', json.loads(self.call('GET', '/api/songs')[2])['stars'])
+        log = (self.tmp / 'data' / 'deleted.log').read_text(encoding='utf-8')
+        self.assertIn('｜音乐｜要删的歌 - 歌手丙｜要删的歌', log)
+
+    def test_only_the_local_page_can_delete(self):
+        d = self.add_song('留着的歌')
+        self.assertIn('留着的歌', self.listed())
+        self.assertEqual(self.delete(['留着的歌'], headers={})[0], 403)
+        self.assertEqual(self.delete(['留着的歌'], headers={'Origin': 'http://evil.example'})[0], 403)
+        self.assertEqual(self.delete(['留着的歌'], headers={'Origin': self.origin, 'Host': f'evil.example:{self.port}'})[0], 403)
+        self.assertTrue(d.is_dir())
+
+    @unittest.skipIf(os.geteuid() == 0, '管理员身份不受写权限限制')
+    def test_half_deleted_song_is_gone_recorded_and_explained(self):
+        d = self.add_song('删不干净的歌')
+        locked = d / '锁住的'
+        locked.mkdir()
+        (locked / 'y.wav').write_bytes(b'y')
+        locked.chmod(0o500)
+        self.assertIn('删不干净的歌', self.listed())
+        try:
+            code, _, body = self.delete(['删不干净的歌'])
+            res = json.loads(body)
+            self.assertEqual((code, res['ok'], res['deleted']), (200, False, ['删不干净的歌']), '已经不在曲库里，算删掉了，但要说明没删干净')
+            self.assertIn('删不掉', res['error'])
+            self.assertNotIn('删不干净的歌', self.listed(), '剩下的隐藏文件夹不能再当成一首歌')
+            self.assertIn('｜音乐｜删不干净的歌 - 歌手丙｜删不干净的歌', (self.tmp / 'data' / 'deleted.log').read_text(encoding='utf-8'))
+        finally:                                                  # 还回写权限，测试完临时曲库才删得掉
+            for p in [*self.lib.glob('.删除中-*/锁住的'), locked]:
+                if p.exists():
+                    p.chmod(0o700)
+
+    @unittest.skipUnless(Path('/usr/bin/sips').is_file(), '要用 macOS 自带的 sips')
+    def test_thumbnail_cache_goes_with_the_song(self):
+        self.add_song('有封面的歌', cover=True)
+        self.assertIn('有封面的歌', self.listed())
+        thumbs = self.tmp / 'data' / 'cache' / 'thumbs'
+        before = {f.name for f in thumbs.glob('*.jpg')}
+        self.assertEqual(self.call('GET', '/thumb/有封面的歌')[0], 200)
+        made = {f.name for f in thumbs.glob('*.jpg')} - before
+        self.assertEqual(len(made), 1)
+        self.assertEqual(self.delete(['有封面的歌'])[0], 200)
+        self.assertFalse((thumbs / made.pop()).exists(), '缩略图缓存要跟着删')
+
+    def test_unknown_or_outside_names_delete_nothing(self):
+        for bad in ('不存在', '..', '../lib', '.', ''):
+            self.assertEqual(self.delete([bad])[0], 404, bad)
+        self.assertTrue((self.lib / '乙').is_dir(), '曲库和里面的歌都还在')
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), '需要 ffmpeg')
+    def test_waveform_cache_goes_with_the_song(self):
+        self.add_song('有波形的歌', real_audio=True)
+        self.assertIn('有波形的歌', self.listed())
+        peaks = self.tmp / 'data' / 'cache' / 'peaks'
+        before = {f.name for f in peaks.glob('*.json')}
+        self.assertEqual(self.call('GET', '/api/peaks/有波形的歌')[0], 200)
+        made = {f.name for f in peaks.glob('*.json')} - before
+        self.assertEqual(len(made), 1)
+        self.assertEqual(self.delete(['有波形的歌'])[0], 200)
+        self.assertFalse((peaks / made.pop()).exists(), '波形缓存要跟着删')
 
 
 class NoLibraryTest(unittest.TestCase):                             # 不能也叫 StartupTest：同名的类会把上面那个盖掉，上面的测试就不跑了

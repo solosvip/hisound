@@ -161,6 +161,34 @@ class CoverPoolTest(unittest.TestCase):
         self.assertEqual(len(set(got)), 1)
         self.assertEqual(len(self.copies()), 1)
 
+    def test_look_only_does_not_assign(self):
+        self.add('a.png', 0)
+        p = self.pool()
+        self.assertIsNone(p.cover_for('甲', assign=False))
+        self.assertFalse(self.store.exists(), '只看不分')
+        jia = p.cover_for('甲')
+        self.assertEqual(self.pool(1).cover_for('甲', assign=False), jia)
+
+    def test_release_puts_the_picture_back_for_new_songs(self):
+        self.add('a.png', 0)
+        self.add('b.png', 1)
+        p = self.pool()
+        jia, yi = p.cover_for('甲'), p.cover_for('乙')
+        p.release('甲')                                           # 甲被删了
+        self.assertFalse(jia.exists(), '没有别的歌用这张，副本跟着删')
+        self.assertEqual(self.pool(1).cover_for('丙'), jia, '放回池里的那张没人用，新歌先分到它')
+        self.assertEqual(self.pool(2).cover_for('乙'), yi)
+
+    def test_release_keeps_a_copy_another_song_still_uses(self):
+        self.add('only.png', 0)
+        p = self.pool()
+        jia, yi = p.cover_for('甲'), p.cover_for('乙')
+        self.assertEqual(jia, yi, '池里只有一张，两首共用')
+        p.release('甲')
+        self.assertTrue(yi.is_file())
+        self.assertEqual(self.pool(3).cover_for('乙'), yi)
+        p.release('从没分过的歌')                                 # 不报错
+
     def test_big_pictures_shrink_and_small_ones_are_not_enlarged(self):
         self.add('大.png', 0, size=1200)
         self.add('小.png', 1)
