@@ -52,6 +52,13 @@ function makeLibrary(dir, songs) {
   });
 }
 
+/** 删临时文件夹。Chrome 主进程退出后，它的子进程可能还在往资料夹里写一会儿：多试几次，还删不掉就留给系统清（不算测试失败）。 */
+function removeTemp(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch { /* 系统的临时文件夹会自己清 */ }
+}
+
 async function stopProcess(proc) {
   if (proc.exitCode !== null || proc.signalCode !== null) return;
   proc.kill();
@@ -91,11 +98,11 @@ export async function startServer(songs) {
       url,
       async stop() {
         await stopProcess(proc);
-        rmSync(tmp, { recursive: true, force: true });
+        removeTemp(tmp);
       },
     };
   } catch (error) {
-    rmSync(tmp, { recursive: true, force: true });
+    removeTemp(tmp);
     throw error;
   }
 }
@@ -110,7 +117,7 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
     return await connect(chrome, profile, width, height);
   } catch (error) {
     if (chrome) await stopProcess(chrome);
-    rmSync(profile, { recursive: true, force: true });
+    removeTemp(profile);
     throw error;
   }
 }
@@ -217,7 +224,7 @@ async function connect(chrome, profile, width, height) {
     async close() {
       ws.close();
       await stopProcess(chrome);
-      rmSync(profile, { recursive: true, force: true });
+      removeTemp(profile);
     },
   };
   on('Page.frameNavigated', (p) => { if (!p.frame.parentId) page.url = p.frame.url; });
