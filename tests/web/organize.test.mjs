@@ -166,6 +166,26 @@ describe('新页面：整理歌', { skip }, () => {
     assert.ok(lib.songs.every((s) => !s.moods.length), '歌不再归在删掉的情绪里');
   });
 
+  test('窗口窄、按钮收起时：加了星标、在比较区里的，时长左边留小图标；宽的时候不留', async () => {
+    const markShown = (title, mark) => `(document.querySelector('${rowOf(id(title))} [data-mark="${mark}"]')?.getBoundingClientRect().width > 0)`;
+    const press = (title, act) => page.run(`document.querySelector('${rowOf(id(title))} [data-act="${act}"]').click()`);
+    await page.mouse('mouseMoved', 4, 890);                          // 鼠标停在左下角，不压在哪首上（压着时小图标让开）
+    await page.resize(1024);
+    await page.waitFor(`getComputedStyle(document.querySelector('${rowOf(id('Alpha'))} .list-item-actions')).position === 'absolute'`, '按钮收起');
+    await press('Alpha', 'star');
+    await press('Neon Drift', 'cmp');
+    await page.waitFor(`${markShown('Alpha', 'star')} && ${markShown('Neon Drift', 'cmp')}`, '星标、比较的小图标出来');
+    assert.equal(await page.run(markShown('Alpha', 'cmp')), false, '没放进比较区的不出比较的小图标');
+    assert.equal(await page.run(markShown('Neon Drift', 'star')), false, '没加星标的不出星标的小图标');
+    assert.equal(await page.run(markShown('晚风', 'star')), false);
+    await press('Alpha', 'star');
+    await page.waitFor(`!${markShown('Alpha', 'star')}`, '取消星标，小图标跟着没了');
+    await page.resize(1440);
+    await page.waitFor(`getComputedStyle(document.querySelector('${rowOf(id('Alpha'))} .list-item-actions')).position !== 'absolute'`, '按钮回到一列');
+    assert.equal(await page.run(markShown('Neon Drift', 'cmp')), false, '宽的时候按钮本来就亮着，不另留小图标');
+    await press('Neon Drift', 'cmp');
+  });
+
   test('页面上没有没接住的脚本错误', () => {
     assert.deepEqual(page.errors, []);
   });

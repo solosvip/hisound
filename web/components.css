@@ -227,6 +227,16 @@ button:disabled { cursor: default; }
     background: var(--color-surface-container); box-shadow: var(--shadow-raised); transform: translateY(-50%); opacity: 0; pointer-events: none; }
   .list-item:hover .list-item-actions, .list-item.is-hover .list-item-actions, .list-item-actions:focus-within { opacity: 1; pointer-events: auto; }
 }
+/* 小标记（list-item-marks）：按钮收起时，亮着的星标、比较在时长左边留一个小图标；鼠标移上来按钮浮出时让开 */
+.list-item-marks, .list-item-mark { display: none; }
+.list-item-marks { flex: none; gap: var(--spacing-xs); color: var(--list-item-marks-color); }
+.list-item-mark .icon { width: var(--list-item-marks-size); height: var(--list-item-marks-size); }
+.list-item-mark .icon.is-fillable { fill: currentColor; }
+@container list-item not (min-width: 380px) {
+  .list-item:has(.list-item-actions .is-on) .list-item-marks { display: flex; }
+  .list-item:has([data-act="star"].is-on) [data-mark="star"], .list-item:has([data-act="cmp"].is-on) [data-mark="cmp"] { display: flex; }
+  .list-item:is(:hover, .is-hover, :focus-within) .list-item-marks { visibility: hidden; }
+}
 /* 加载中：骨架 */
 .list-item.is-skeleton .list-item-title, .list-item.is-skeleton .list-item-artist { height: var(--spacing-md); border-radius: var(--skeleton-rounded);
   background: var(--skeleton-background); animation: pulse 1.4s ease-in-out infinite; }
