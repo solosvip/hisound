@@ -25,7 +25,8 @@ async function request(url, init) {
 const getJson = (url) => request(url);
 const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-/** 曲库：{ songs: [{ id, title, artist, dur, added, hasCover, file 音频文件名, moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }] } */
+/** 曲库：{ songs: [{ id, title, artist, album, date, dur, added, src, file 音频文件名, size, hasCover, moods: [情绪编号] }], hours,
+    stars: {编号: 时间}, moods: [{ id, name, color }] } */
 export const loadLibrary = () => getJson('/api/songs');
 
 /** 一首的波形：120 个 0~100 的整数。 */
@@ -42,6 +43,15 @@ export const reveal = (ids) => postJson('/api/reveal', { ids });
 
 /** 永久删除：回 { deleted: [删掉的编号], notes: {编号: 没删的原因或没删干净的说明} }；一首都没删成时抛出原因。 */
 export const deleteSongs = (ids) => postJson('/api/delete', { ids });
+
+/** 一首的详情里列表用不到的两样：{ edited 改过没有（能不能恢复）, how 识别依据的原文（没写就是空的） }。 */
+export const loadDetails = (id) => getJson(`/api/details/${enc(id)}`);
+
+/** 改歌名、歌手、专辑（写进曲库，服务改之前先备份）：回 { song 改好后的这首, edited }；歌名空着、写不进去时抛出原因。 */
+export const saveDetails = (id, fields) => postJson('/api/details', { id, ...fields });
+
+/** 恢复识别时的详情（hiSound 第一次改它之前的样子）：回 { song, edited }。 */
+export const restoreDetails = (id) => postJson('/api/details/restore', { id });
 
 /** 情绪的动作：create（name）、rename（mood, name）、remove（mood）、put / take（mood, ids）。
     回全部情绪和每首的归属 { moods, songs: {歌的编号: [情绪编号]} }，新建时还有 mood。 */

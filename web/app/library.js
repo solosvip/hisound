@@ -56,6 +56,12 @@ export function counts(songs, stars = {}, now = new Date()) {
 /** 序号那一列按几位数算宽：曲库总首数的位数，至少两位。换列表、搜索时不变，封面不会左右跳。 */
 export const indexDigits = (total) => Math.max(2, String(Math.max(0, Math.floor(total))).length);
 
+/** 日期：2026-12-09（本地时间）。seconds 是从 1970 年起的秒数（入库时间）。 */
+export function dateLabel(seconds) {
+  const d = new Date(seconds * 1000);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** 时长：3:05；一小时以上 1:02:05。 */
 export function durationLabel(sec) {
   const s = Math.max(0, Math.floor(sec));

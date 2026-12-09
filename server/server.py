@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、删歌。
+"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、删歌。
 只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
-唯一会改曲库的是删歌（维护者同意的真删除，工单-004，见 server/library_delete.py）。
+会改曲库的只有两处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
+改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
-import array
 import hashlib
 import json
 import os
-import shutil
 import socketserver
 import subprocess
 import sys
@@ -24,7 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent                      # 仓库根�
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
+from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
+from song_details import DetailsRefused, SongDetails  # noqa: E402
 import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
@@ -36,15 +37,10 @@ STATE = DATA / 'state.json'
 MOODS = MoodBook(DATA / 'moods.json')                               # 情绪：维护者自己起名的分类（工单-008）
 SETTINGS = DATA / 'settings.json'
 DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
-CACHE = DATA / 'cache' / 'thumbs'
-PEAKS = DATA / 'cache' / 'peaks'
-BINS = 120
-FFMPEG = shutil.which('ffmpeg') or '/opt/homebrew/bin/ffmpeg'
-THUMB_PX = 440                                   # 卡片约 180pt，retina 两倍还有余量
+DETAILS = SongDetails(DATA / 'backups')                             # 改详情前的备份（工单-017）
+MEDIA = MediaCache(DATA / 'cache' / 'thumbs', DATA / 'cache' / 'peaks')   # 缩略图和波形的缓存
 MAX_BODY = 16 * 1024
 _state_lock = threading.Lock()
-_thumb_locks = {}
-_thumb_guard = threading.Lock()
 
 
 def scan():
@@ -70,7 +66,7 @@ def scan():
         songs[d.name] = {
             'id': d.name, 'title': str(j.get('歌名') or d.name), 'artist': str(j.get('歌手') or ''), 'album': str(j.get('专辑') or ''),
             'date': str(j.get('发行日期') or '')[:10], 'dur': float(j.get('音频时长秒数') or 0), 'added': added, 'src': src,
-            'file': audio.name, 'size': audio.stat().st_size, 'hasCover': cover.is_file(),
+            'file': audio.name, 'size': audio.stat().st_size, 'hasCover': cover.is_file(), '_how': how,
             '_audio': audio, '_cover': cover if cover.is_file() else None,
         }
     return songs
@@ -133,22 +129,28 @@ def save_state(s):
     os.replace(tmp, STATE)                                          # 原子替换，写到一半断电也不会留下半个文件
 
 
-def cache_key(song, src):
-    """缩略图、波形缓存的文件名：歌的编号 + 源文件的修改时间。源文件一换，缓存自然作废。"""
-    return hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
+SOURCES = {'Shazam': 'Shazam 声音指纹', '网易云指纹': '网易云声音指纹', 'QQ 音乐': 'QQ 音乐搜索', '手动确认': '你听过以后确认的'}   # 详情没写识别方式时，来源这样说
 
 
-def cache_files(song):
-    """这首歌在 hiSound 缓存里的文件：波形，以及自带封面和封面池那张各自的缩略图（开封面池前后的都算）。不现分封面。"""
-    files = []
-    for src, folder, suffix in ((song['_audio'], PEAKS, '.json'), (song['_cover'], CACHE, '.jpg'),
-                                (POOL.cover_for(song['id'], assign=False), CACHE, '.jpg')):
-        try:
-            if src:
-                files.append(folder / f'{cache_key(song, src)}{suffix}')
-        except OSError:
-            pass                                                  # 源文件已经不在了，算不出缓存名
-    return files
+def public_song(song, moods):
+    """一首歌给界面的样子：去掉服务自己用的（_ 开头的），带上有没有封面、在哪些情绪里。"""
+    return {k: v for k, v in song.items() if not k.startswith('_')} \
+        | {'hasCover': song['hasCover'] or POOL.can_cover(song['id']), 'moods': moods['songs'].get(song['id'], [])}
+
+
+def change_details(song, body, restore=False):
+    """改详情或恢复（工单-017），改完让曲库缓存作废：曲库目录本身的修改时间不变，靠它判断会读到旧的。回 (状态码, 回给界面的)。"""
+    try:
+        if restore:
+            DETAILS.restore(song['_audio'].parent)
+        else:
+            DETAILS.edit(song['_audio'].parent, body)
+    except DetailsRefused as e:
+        return 409, {'ok': False, 'error': str(e)}
+    fresh = songs_cached(force=True).get(song['id'])
+    if not fresh:
+        return 409, {'ok': False, 'error': '改好了，但这首读不出来了（详情文件里的音频文件名不对？）'}
+    return 200, {'ok': True, 'song': public_song(fresh, MOODS.snapshot()), 'edited': DETAILS.edited(fresh['_audio'].parent)}
 
 
 def set_stars(ids, on):
@@ -165,12 +167,12 @@ def set_stars(ids, on):
 
 def delete_songs(ids, known):
     """真删除这些歌（工单-004）：删掉曲库里的整个文件夹，再清掉 hiSound 自己的记录——星标、缩略图和波形缓存、
-    封面池的分配（那张图放回池里）。每删一首在删除记录里记一行。
+    封面池的分配（那张图放回池里）、改详情前的备份。每删一首在删除记录里记一行。
     返回 (已经不在曲库里的, {编号: 没删的原因，或删掉了但有文件没删干净的说明})。善后出错只记进服务日志，不算没删成。"""
     done, notes = [], {}
     for i in ids:
         song = known[i]
-        stale = cache_files(song)                                 # 先算好缓存在哪：文件删了就算不出来了
+        stale = MEDIA.files(song, (song['_cover'], POOL.cover_for(i, assign=False)))   # 先算好缓存在哪：文件删了就算不出来了
         try:
             leftover = remove_entry(LIB, LIB / i)
         except DeleteRefused as e:
@@ -180,7 +182,7 @@ def delete_songs(ids, known):
         if leftover:
             notes[i] = f"「{song['title']}」已经从曲库里删掉，但{leftover}"
         for step in (lambda: record(DELETED_LOG, '音乐', f"{song['title']} - {song['artist'] or '未知歌手'}", i),
-                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: POOL.release(i)):
+                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: POOL.release(i), lambda: DETAILS.forget(i)):
             try:
                 step()
             except Exception:
@@ -192,81 +194,6 @@ def delete_songs(ids, known):
             except Exception:
                 traceback.print_exc()
     return done, notes
-
-
-def thumb_for(song):
-    """缩略图：第一次用 sips 缩成 JPEG 存进 .cache，之后直接读。失败就退回原图。"""
-    src = cover_of(song)
-    if not src:
-        return None, None
-    out = CACHE / f'{cache_key(song, src)}.jpg'
-    key = out.stem
-    if out.is_file():
-        return out, 'image/jpeg'
-    with _thumb_guard:
-        lock = _thumb_locks.setdefault(key, threading.Lock())
-    with lock:
-        if not out.is_file():
-            CACHE.mkdir(parents=True, exist_ok=True)
-            tmp = CACHE / f'{key}.tmp.jpg'
-            r = subprocess.run(['/usr/bin/sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '82', '-Z', str(THUMB_PX), str(src), '--out', str(tmp)],
-                               capture_output=True, timeout=30)
-            if r.returncode == 0 and tmp.is_file():
-                os.replace(tmp, out)
-            else:
-                tmp.unlink(missing_ok=True)
-                return src, 'image/png' if src.suffix.lower() == '.png' else 'image/jpeg'
-    return out, 'image/jpeg'
-
-
-def peaks_for(song):
-    """波形：解码成 8 kHz 单声道，切成 BINS 段取均方根，再以第 97 百分位为满格归一，存成 0~100 的整数列表。"""
-    src = song['_audio']
-    out = PEAKS / f'{cache_key(song, src)}.json'
-    key = out.stem
-    if out.is_file():
-        return json.loads(out.read_text(encoding='utf-8'))
-    with _thumb_guard:
-        lock = _thumb_locks.setdefault('p' + key, threading.Lock())
-    with lock:
-        if out.is_file():
-            return json.loads(out.read_text(encoding='utf-8'))
-        r = subprocess.run([FFMPEG, '-v', 'error', '-i', str(src), '-ac', '1', '-ar', '8000', '-f', 'f32le', '-'], capture_output=True, timeout=120)
-        a = array.array('f')
-        a.frombytes(r.stdout[:len(r.stdout) // 4 * 4])
-        n = len(a)
-        if not n:
-            return [0] * BINS
-        vals = []
-        for i in range(BINS):
-            seg = a[i * n // BINS:max(i * n // BINS + 1, (i + 1) * n // BINS)]
-            vals.append((sum(x * x for x in seg) / max(1, len(seg))) ** 0.5)
-        top = sorted(vals)[int(BINS * 0.97)] or 1e-9
-        res = [min(100, round(v / top * 100)) for v in vals]
-        PEAKS.mkdir(parents=True, exist_ok=True)
-        tmp = PEAKS / f'{key}.tmp'
-        tmp.write_text(json.dumps(res), encoding='utf-8')
-        os.replace(tmp, out)
-        return res
-
-
-def warm_peaks():
-    """后台把全部波形预先算好（低优先级、3 个线程），第一次打开列表就不用等。"""
-    from concurrent.futures import ThreadPoolExecutor
-    try:
-        os.nice(10)
-    except OSError:
-        pass
-    songs = list(songs_cached().values())
-    with ThreadPoolExecutor(3) as ex:
-        list(ex.map(lambda s: _safe(peaks_for, s), songs))
-
-
-def _safe(fn, *a):
-    try:
-        return fn(*a)
-    except Exception:
-        return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -330,15 +257,19 @@ class Handler(BaseHTTPRequestHandler):
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
             moods = MOODS.snapshot()
-            public = [{k: v for k, v in s.items() if not k.startswith('_')}
-                      | {'hasCover': s['hasCover'] or POOL.can_cover(s['id']), 'moods': moods['songs'].get(s['id'], [])} for s in songs.values()]
+            public = [public_song(s, moods) for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
                                     'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor']})
+        if path.startswith('/api/details/'):
+            song = songs_cached().get(unquote(path[len('/api/details/'):]))
+            if not song:
+                return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
+            return self._json(200, {'edited': DETAILS.edited(song['_audio'].parent), 'how': song['_how'] or SOURCES[song['src']]})
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
                 return self._send(404, b'not found', 'text/plain')
-            return self._send(200, json.dumps(peaks_for(song)).encode(), cache='private, max-age=3600')
+            return self._send(200, json.dumps(MEDIA.peaks(song)).encode(), cache='private, max-age=3600')
         for prefix in ('/audio/', '/thumb/', '/cover/'):
             if path.startswith(prefix):
                 song = songs_cached().get(unquote(path[len(prefix):]))
@@ -347,7 +278,7 @@ class Handler(BaseHTTPRequestHandler):
                 if prefix == '/audio/':
                     return self._audio(song['_audio'])
                 if prefix == '/thumb/':
-                    f, ct = thumb_for(song)
+                    f, ct = MEDIA.thumb(song, cover_of(song))
                 else:
                     f = cover_of(song)
                     ct = 'image/png' if f and f.suffix.lower() == '.png' else 'image/jpeg'
@@ -408,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         path = self.path.split('?', 1)[0]
-        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods') \
+        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore') \
                 or (self.headers.get('Origin') or '') not in ORIGINS:
             return self._send(403, b'forbidden', 'text/plain')
         n = int(self.headers.get('Content-Length') or 0)
@@ -428,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
         if path == '/api/star':
             return self._json(200, {'ok': True, 'stars': set_stars(ids, bool(body.get('on')))})
+        if path in ('/api/details', '/api/details/restore'):                # 一次只改一首
+            return self._json(*change_details(known[ids[0]], body, restore=path.endswith('/restore')))
         if path == '/api/delete':
             done, notes = delete_songs(ids, known)
             # deleted：已经不在曲库里的；notes：没删的原因，或者删掉了但有文件没删干净的说明。一首都没删成回 409
@@ -457,7 +390,7 @@ def main():
         sys.exit(f'端口 {PORT} 已被占用（可能已经在运行）：直接打开 http://127.0.0.1:{PORT}/')
     srv.daemon_threads = True
     threading.Thread(target=warm_covers, daemon=True).start()
-    threading.Thread(target=warm_peaks, daemon=True).start()
+    threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values())), daemon=True).start()
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:
         srv.serve_forever()

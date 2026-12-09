@@ -1,5 +1,5 @@
 /* 新页面的入口：搭骨架、读曲库，管着页面的状态（看哪一类、搜什么、怎么排、谁在放），把它交给左边栏、顶栏、列表、比较区去画；
-   页面上的动作（星标、情绪、比较、删除）在这里接到服务上。规格-01。 */
+   页面上的动作（星标、情绪、比较、删除、改详情）在这里接到服务上。规格-01、规格-02。 */
 import { $, $$ } from './dom.js';
 import { deleteSongs, loadLibrary, moodAction, OFFLINE, reveal, setStars, whenOffline } from './api.js';
 import { getPref, setPref } from './prefs.js';
@@ -13,6 +13,7 @@ import { mountToast, toast } from './toast.js';
 import { mountTimeTip } from './timetip.js';
 import { openMenu } from './menu.js';
 import { confirmDialog } from './dialog.js';
+import { openDetails } from './details.js';
 import { emptyHtml } from './rows.js';
 
 const pref = (name, ok, fallback) => (ok(getPref(name)) ? getPref(name) : fallback);
@@ -256,12 +257,23 @@ async function removeSongs(ids) {
   else toast(gone.size > 1 ? `已永久删除 ${gone.size} 首` : `已永久删除「${songs[0].title}」`);
 }
 
+/** 详情框里改好了（或恢复了）：换掉页面上这一首，列表、比较区跟着重画。 */
+function detailsSaved(fresh, how) {
+  const song = S.byId.get(fresh.id);
+  if (!song) return;
+  Object.assign(song, fresh);
+  paintList();
+  compare.refresh();
+  toast(how === 'restore' ? `「${song.title}」恢复成了识别时的详情` : `改好了「${song.title}」`);
+}
+
 /** 右键菜单：对这一首（或选中的几首）能做的事。 */
 function songMenu(ids, x, y) {
   const allStarred = ids.every((id) => id in S.stars), allCompared = ids.every((id) => compare.has(id)), several = ids.length > 1;
   const items = [{ label: allStarred ? '取消星标' : '加星标', onSelect: () => star(ids, !allStarred) },
     { label: '在访达中显示', onSelect: () => revealSongs(ids) },
     { label: allCompared ? '移出比较区' : '加入比较区', onSelect: () => toggleCompare(ids) }];
+  if (!several) items.push({ label: '详情和封面…', onSelect: () => openDetails(S.byId.get(ids[0]), { saved: detailsSaved }) });
   if (S.moods.length) {
     items.push('-', ...S.moods.map((m) => {
       const inIt = ids.every((id) => S.byId.get(id)?.moods.includes(m.id));
