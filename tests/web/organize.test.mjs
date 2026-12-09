@@ -22,7 +22,7 @@ describe('新页面：整理歌', { skip }, () => {
   before(async () => {
     server = await startServer(SONGS);
     page = await openPage();
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(loaded, '列表画出来');
   });
   after(async () => {

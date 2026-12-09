@@ -54,7 +54,7 @@ describe('截图比对：新页面在几种窗口宽度下没有意外走样', {
     test(`${shot.name}：${shot.width}×${shot.height}`, async () => {
       const page = await openPage({ width: shot.width, height: shot.height });
       try {
-        await page.goto(`${server.url}/new`);
+        await page.goto(`${server.url}/`);
         await page.run(`localStorage.setItem('hisound.prefs', ${JSON.stringify(JSON.stringify({ compare: [id('雾中灯塔'), id('星河入梦')] }))})`);
         await page.reload();
         await page.waitFor(`${loaded} && document.fonts.status === 'loaded' && !${SHOWN_PENDING}`, '页面画完、看得见的波形和字体都到了');

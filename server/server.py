@@ -324,8 +324,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path in ('/', '/index.html'):
             return self._send(200, (ROOT / 'web' / 'index.html').read_bytes(), 'text/html; charset=utf-8')
-        if path == '/new':                                          # 新页面：一块块做齐后换到首页（规格-01，工单-011）
-            return self._send(200, (ROOT / 'web' / 'app.html').read_bytes(), 'text/html; charset=utf-8')
+        if path == '/new':                                          # 新页面做的时候放在这里，做齐后换到了首页（工单-011）：旧书签转到首页
+            return self._send(302, b'', 'text/plain', {'Location': '/'})
         if path == '/api/songs':
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
