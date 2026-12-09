@@ -2,16 +2,25 @@ import AppKit
 import HiSoundCore
 
 // 画 hiSound 的 App 图标（规格-05）。图案是页面左上角那个标志（三根圆头的竖条，像音量跳动），
-// 放进 macOS 标准的图标外形里（1024 的画布，图标 824 见方，四周留白，带一点投影）。颜色从 web/tokens.css 读。
-// 用法：make-icon <款式 A|B|C> <web/tokens.css> <输出：xxx.iconset 文件夹，或 xxx.png 预览图>
+// 放进 macOS 标准的图标外形里（1024 的画布，图标 824 见方，四周留白，带一点投影）。
+// 颜色从 web/tokens.css 读，竖条照 web/app/icons.js 里的 LOGO 画（改了页面的标志，图标跟着变）。
+// 用法：make-icon <款式 A|B|C> <hiSound 的程序文件夹> <输出：xxx.iconset 文件夹，或 xxx.png 预览图>
 //   A 墨：黑底白条（和页面左上角的标志一样）；B 纸：纸色底黑条，中间那根朱红；C 朱：朱红底白条
 let args = CommandLine.arguments
-guard args.count == 4, let style = Style(rawValue: args[1]),
-      let css = try? String(contentsOfFile: args[2], encoding: .utf8) else {
-    FileHandle.standardError.write(Data("用法：make-icon <A|B|C> <web/tokens.css> <输出.iconset 或 输出.png>\n".utf8))
+let root = args.count == 4 ? URL(fileURLWithPath: args[2]) : nil
+guard let root, let style = Style(rawValue: args[1]),
+      let css = try? String(contentsOf: root.appendingPathComponent("web/tokens.css"), encoding: .utf8),
+      let icons = try? String(contentsOf: root.appendingPathComponent("web/app/icons.js"), encoding: .utf8) else {
+    FileHandle.standardError.write(Data("用法：make-icon <A|B|C> <hiSound 的程序文件夹> <输出.iconset 或 输出.png>\n".utf8))
     exit(2)
 }
 let tokens = Tokens(css: css)
+/// 页面标志的三根竖条（16 见方的格子里：x、y、宽、高，两头是半圆）。
+let bars = Logo.bars(iconsJS: icons)
+guard bars.count == 3 else {
+    FileHandle.standardError.write(Data("web/app/icons.js 的 LOGO 里没读到三根竖条（读到 \(bars.count) 根），图标照它画，先看看它改成什么样了\n".utf8))
+    exit(1)
+}
 let output = URL(fileURLWithPath: args[3])
 
 enum Style: String {
@@ -27,10 +36,6 @@ func color(_ name: String, toward other: String? = nil, _ amount: Double = 0) ->
     let mix = { (x: Double, y: Double) in x + (y - x) * amount }
     return CGColor(srgbRed: mix(a.red, b.red), green: mix(a.green, b.green), blue: mix(a.blue, b.blue), alpha: 1)
 }
-
-/// 页面标志的三根竖条（16 见方的格子里：x、y、宽、高，圆角 1.25），和 web/app/icons.js 的 LOGO 一样。
-let bars: [CGRect] = [CGRect(x: 2, y: 6, width: 2.5, height: 6), CGRect(x: 6.75, y: 2.5, width: 2.5, height: 11),
-                      CGRect(x: 11.5, y: 4.5, width: 2.5, height: 9)]
 
 /// macOS 图标的外形：四条边是直的，四个角不是普通的圆角，而是从直边慢慢弯过去（弯的那一段比普通圆角长，
 /// 接上直边的地方不起棱）。每个角是一段超椭圆 |x|ⁿ + |y|ⁿ = 1：伸到边上 1.53 倍圆角那么远，

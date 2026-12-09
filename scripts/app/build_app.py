@@ -71,7 +71,7 @@ def build() -> None:
     iconset = BUILD / 'AppIcon.iconset'
     if iconset.exists():
         shutil.rmtree(iconset)
-    run(binaries / 'make-icon', ICON_STYLE, ROOT / 'web' / 'tokens.css', iconset)
+    run(binaries / 'make-icon', ICON_STYLE, ROOT, iconset)
     run('iconutil', '-c', 'icns', iconset, '-o', APP / 'Contents' / 'Resources' / 'AppIcon.icns')
     shutil.rmtree(iconset)
     with open(APP / 'Contents' / 'Info.plist', 'wb') as f:

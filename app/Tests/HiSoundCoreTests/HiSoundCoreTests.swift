@@ -138,6 +138,22 @@ final class RestartBudgetTests: XCTestCase {
     }
 }
 
+final class LogoTests: XCTestCase {
+    func testReadsTheBarsOutOfThePageLogo() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../web/app/icons.js").standardized
+        let bars = Logo.bars(iconsJS: try String(contentsOf: file, encoding: .utf8))
+        XCTAssertEqual(bars.count, 3, "App 图标照页面标志的三根竖条画")
+        XCTAssertTrue(bars.allSatisfy { CGRect(x: 0, y: 0, width: 16, height: 16).contains($0) }, "都在 16 见方的格子里")
+    }
+
+    func testOnlyTheLogoCounts() {
+        let js = #"export const OTHER = '<svg><rect x="0" y="0" width="1" height="1"/></svg>';"#
+            + #"export const LOGO = '<svg viewBox="0 0 16 16"><rect x="2" y="6" width="2.5" height="6" rx="1.25"/></svg>';"#
+        XCTAssertEqual(Logo.bars(iconsJS: js), [CGRect(x: 2, y: 6, width: 2.5, height: 6)])
+        XCTAssertEqual(Logo.bars(iconsJS: "export const LOGO = '';"), [])
+    }
+}
+
 final class TokensTests: XCTestCase {
     let css = """
     :root {
