@@ -638,7 +638,7 @@ components:
 上面 `components` 里每个零件写了底色和字色的组合，官方检查工具会逐个算对比度（不低于 4.5:1）。
 生成样式文件时，每个零件的每一项都变成一个变量（如 `list-item-playing` 的字色是 `--list-item-playing-color`），
 零件样式按名字引用它们，所以这里改了零件的颜色、尺寸，界面跟着变。
-零件的样子以 `web/components.css` 为准（每个零件的各种状态用 `is-*` 类名区分，如 `is-hover`、`is-playing`）。
+零件的样子以 `web/components.css`（框和框里的零件在 `web/dialogs.css`）为准（每个零件的各种状态用 `is-*` 类名区分，如 `is-hover`、`is-playing`）。
 
 - **确认框（`dialog`）**：永久删除这类找不回来的动作先弹它。整页盖一层半透明遮罩（`dialog-scrim`），中间一张 400 宽的白卡片：
   宋体标题说清要做什么（「永久删除『晚风吹过的站台』？」），下面一句后果，右下「取消」和红色的确认（`button-danger`）。

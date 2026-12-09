@@ -103,7 +103,7 @@ python3 scripts/design/build_tokens.py   # 改了 DESIGN.md 之后运行：重�
 ```
 
 - `web/tokens.css`：由 DESIGN.md 生成的 CSS 变量，如 `--color-primary`、`--list-item-playing-color`。
-- `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量。
+- `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量；框和框里的零件（确认框、详情框、输入框）在 `web/dialogs.css`。
 - 检查入口会查三件事：`tokens.css` 是不是由最新的 DESIGN.md 生成的；样式里有没有写死的颜色和尺寸（`scripts/design/check_style.py`）；
   Google 官方工具（`@google/design.md`，要联网）查 DESIGN.md 的格式和每个零件的文字对比度（`scripts/design/lint_design.py`）。
 

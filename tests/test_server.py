@@ -160,7 +160,7 @@ class ServerTest(RunningServer):
                 self.assertIn(b'/app/main.js', body)
         code, headers, _ = self.call('GET', '/new')
         self.assertEqual((code, headers['Location']), (302, '/'), '新页面以前的地址转到首页')
-        for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/app/main.js', 'text/javascript')):
+        for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/dialogs.css', 'text/css'), ('/app/main.js', 'text/javascript')):
             with self.subTest(path=path):
                 code, headers, _ = self.call('GET', path)
                 self.assertEqual((code, headers['Content-Type'].split(';')[0]), (200, kind))
