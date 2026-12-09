@@ -10,10 +10,15 @@ const skip = skipWithoutChrome();
 const SONGS = [{ title: '晚风', artist: '林间小屋' }, { title: '雾中灯塔', artist: '' }, { title: 'Neon Drift', artist: 'Polar Youth' }];
 const id = (title) => songId(SONGS, title);
 const TITLEBAR = 28;
-const IN_APP = `document.documentElement.classList.add('is-app');
-  document.documentElement.style.setProperty('--app-titlebar-height', '${TITLEBAR}px');
-  window.__told = [];
-  window.webkit = { messageHandlers: { hisound: { postMessage: (m) => window.__told.push(JSON.parse(JSON.stringify(m))) } } };`;
+// App 放的时机是「<html> 有了、别的还没开始」；Chrome 这里放得更早，那时 <html> 还没有，等它出来再加
+const IN_APP = `window.__told = [];
+  window.webkit = { messageHandlers: { hisound: { postMessage: (m) => window.__told.push(JSON.parse(JSON.stringify(m))) } } };
+  const mark = () => {
+    document.documentElement.classList.add('is-app');
+    document.documentElement.style.setProperty('--app-titlebar-height', '${TITLEBAR}px');
+  };
+  if (document.documentElement) mark();
+  else new MutationObserver((_, watch) => { if (document.documentElement) { watch.disconnect(); mark(); } }).observe(document, { childList: true });`;
 const MOOD = '.app-moods [data-mood]';
 const top = (selector) => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top`;
 const overlayShown = `document.querySelector('.import-drop').classList.contains('is-shown')`;
@@ -49,6 +54,9 @@ describe('在 Mac App 里打开', { skip }, () => {
   let server, page;
   before(async () => {
     server = await startServer(SONGS);
+    const res = await fetch(`${server.url}/api/moods`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: server.url },
+      body: JSON.stringify({ action: 'create', name: '治愈' }) });                  // 拖歌要有个情绪可放
+    assert.ok(res.ok, `新建情绪 ${res.status}`);
     page = await openPage({ width: 1280, height: 800 });
     await page.beforeLoad(IN_APP);
     await page.goto(`${server.url}/`);
@@ -60,6 +68,7 @@ describe('在 Mac App 里打开', { skip }, () => {
   });
 
   test('让开窗口最上面那一条（红黄绿三个圆钮在那里）：左边栏和右边整块往下挪，底下照样贴着窗口', async () => {
+    assert.equal(await page.run(`document.documentElement.classList.contains('is-app')`), true, '页面知道自己在 App 里');
     assert.equal(await page.run(top('.app-topbar')), TITLEBAR, '顶栏从那一条下面开始');
     const inBrowser = 16;                                            // 在浏览器里品牌那一行离顶 16（左边栏的留白）
     assert.equal(await page.run(top('.app-sidebar .brand')), inBrowser + TITLEBAR);
