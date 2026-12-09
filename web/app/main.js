@@ -189,7 +189,8 @@ async function star(ids, on) {
   } catch (e) {
     return toast(e.message, { error: true });
   }
-  paintList({ moved: ids });                                 // 加了星标的排在最前面，点了各首滑到新位置（工单-014、015）
+  paintList({ moved: ids });                                 // 加了星标的排在最前面，换了歌的格子像翻牌一样滚过去（工单-014、015）
+  list.popButtons(ids, 'star');
 }
 
 function revealSongs(ids) {

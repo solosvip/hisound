@@ -89,32 +89,45 @@ describe('新页面：整理歌', { skip }, () => {
     assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '取消星标回到原来的位置');
   });
 
-  test('点星标时各首滑到新位置：行是挪过去的，不重画（封面、波形不闪）；系统要求减少动态效果时直接排好', async () => {
+  test('点星标时换了歌的格子像翻牌一样滚一格：行是挪过去的，不重画（封面、波形不闪）；从它离开的那一格滚到它落下的那一格，'
+    + '滚完收走旧的样子，它落下后亮一下；系统要求减少动态效果时直接排好', async () => {
     const row = (t) => `document.querySelector('${rowOf(id(t))}')`;
     const starButton = `${row('Alpha')}.querySelector('[data-act="star"]')`;
     await page.reduceMotion(false);
-    await page.run(`(() => {                                       // 记下谁被要求挪动：只看页面上发生了什么，不管怎么实现的
-      window.moved = [];
+    await page.run(`(() => {                                       // 记下页面让谁动了、排在第几个动：只看页面上发生了什么
+      window.rolled = [];
       const animate = Element.prototype.animate;
-      Element.prototype.animate = function (...args) {
-        if (this.dataset.id) moved.push(this.dataset.id);
-        return animate.apply(this, args);
+      Element.prototype.animate = function (keyframes, options) {
+        rolled.push({ who: this.dataset.id || (this.classList.contains('is-ghost') ? '旧的样子' : '?'), delay: options?.delay || 0 });
+        return animate.call(this, keyframes, options);
       };
+      window.marked = new Set();                                  // 谁挂上过「弹一下」「落下亮一下」（挂一会儿就摘，所以一直看着）
+      new MutationObserver((list) => list.forEach((m) => ['is-popping', 'is-landing'].forEach((c) => m.target.classList.contains(c)
+        && marked.add(c + ' ' + (m.target.closest('.list-item')?.dataset.id || '')))))
+        .observe(document.querySelector('#list'), { subtree: true, attributes: true, attributeFilter: ['class'] });
       window.before = { alpha: ${row('Alpha')}, wind: ${row('晚风')} };
     })()`);
     await page.run(`${starButton}.click()`);
     await page.waitFor(`${starButton}.classList.contains('is-on')`, '星星亮了');
+    await page.waitFor(`marked.has('is-popping ${id('Alpha')}')`, '星星弹一下');
     assert.deepEqual(await page.run(titles), ['Alpha', '晚风', 'Neon Drift', '雾中灯塔']);
     assert.equal(await page.run(`before.alpha === ${row('Alpha')} && before.wind === ${row('晚风')}`), true, '还是原来那一行，挪过去的');
-    assert.deepEqual((await page.run('moved')).sort(), [id('Alpha'), id('Neon Drift'), id('雾中灯塔'), id('晚风')].sort(), '换了位置的都滑过去');
-    await page.waitFor(`!document.querySelector('#list .is-lifted, #list .is-moving')`, '挪完摘掉浮起的样子');
+    const rolled = await page.run('rolled');
+    const order = rolled.filter((r) => !['旧的样子', '?'].includes(r.who)).sort((a, b) => a.delay - b.delay).map((r) => r.who);
+    assert.deepEqual(order, [id('雾中灯塔'), id('Neon Drift'), id('晚风'), id('Alpha')], '四格都换了歌，从 Alpha 原来那一格滚到最前面');
+    assert.equal(rolled.filter((r) => r.who === '旧的样子').length, 4, '每一格原来那首的样子滚出去');
+    assert.equal(await page.run(`document.querySelector('#list .is-ghost')?.inert`), true, '旧的样子点不到');
+    await page.waitFor(`!document.querySelector('#list .is-ghost')`, '滚完收走旧的样子');
+    await page.waitFor(`marked.has('is-landing ${id('Alpha')}')`, 'Alpha 落下后亮一下');
+    await page.waitFor(`!document.querySelector('#list .is-landing, #list .is-popping')`, '亮完、弹完摘掉');
 
     await page.reduceMotion(true);
-    await page.run('moved.length = 0');
+    await page.run('rolled.length = 0');
     await page.run(`${starButton}.click()`);
     await page.waitFor(`!${starButton}.classList.contains('is-on')`, '星星灭了');
     assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '取消星标回到原位');
-    assert.deepEqual(await page.run('moved'), [], '减少动态效果：不滑，直接排好');
+    assert.deepEqual(await page.run('rolled'), [], '减少动态效果：不滚，直接排好');
+    assert.equal(await page.run(`!document.querySelector('#list .is-ghost, #list .is-dropping')`), true, '也不留旧的样子、星星不缩');
     await page.reduceMotion(false);
   });
 

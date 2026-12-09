@@ -113,7 +113,11 @@
   /* 动效（正文 Motion） */
   --motion-state-change: 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
   --motion-surface-enter: 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-  --motion-reorder: 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-reorder: 0.32s cubic-bezier(0.3, 0, 0.1, 1);
+  --motion-reorder-step: 0.024s;
+  --motion-reorder-wave: 0.3s;
+  --motion-landing: 1.1s ease-out;
+  --motion-icon-pop: 0.42s ease-out;
 
   /* 零件：每个零件的每一项（名字是「零件名-项」） */
   --app-sidebar-background: var(--color-surface-container-low);
@@ -277,7 +281,7 @@
   --list-item-selected-artist-color: var(--color-on-surface-variant);
   --list-item-playing-background: var(--color-surface-container);
   --list-item-playing-color: var(--color-on-surface-primary);
-  --list-item-lifted-background: var(--color-surface-container);
+  --list-item-landed-background: var(--color-primary-container);
   --list-item-tags-width: 88px;
   --list-item-duration-background: var(--color-surface);
   --list-item-duration-color: var(--color-on-surface-variant);

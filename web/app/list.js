@@ -5,7 +5,7 @@ import { audioUrl, thumbUrl } from './api.js';
 import { hookWaves, setProgress } from './waveform.js';
 import { durationLabel } from './library.js';
 import { startDrag } from './drag.js';
-import { emptyHtml, errorHtml, lightButton, NO_COVER, paintRow, rowHtml, SKELETON } from './rows.js';
+import { emptyHtml, errorHtml, lightButton, NO_COVER, paintRow, popButton, rowHtml, SKELETON } from './rows.js';
 import { measure } from './reorder.js';
 
 const HOVER_DELAY = 80;                                    // 鼠标停这么久（毫秒）才开始放，划过去的不算
@@ -50,7 +50,7 @@ export function mountList(el, on) {
   el.addEventListener('mouseover', (e) => {
     const row = e.target.closest('.list-item:not(.is-skeleton)');
     if (!row || !on.hoverOn() || row.dataset.id === playingId) return;
-    if (performance.now() < stillUntil) return;            // 重排时滑到鼠标底下的歌不算悬停，不开始放
+    if (performance.now() < stillUntil) return;            // 重排时滚到鼠标底下的歌不算悬停，不开始放
     clearTimeout(hoverTimer);
     hoverTimer = setTimeout(() => on.play(row.dataset.id, 0), HOVER_DELAY);
   });
@@ -94,7 +94,7 @@ export function mountList(el, on) {
 
   const api = {
     /** songs 是 visibleSongs 算好的（带序号）；look(歌) → { moodOf, starred, compared }。
-        已经画过的歌把行挪过去、只改序号和按钮，不重画（封面、波形不闪）。moved：改了星标的歌，给了就让各首滑到新位置。 */
+        已经画过的歌把行挪过去、只改序号和按钮，不重画（封面、波形不闪）。moved：改了星标的歌，给了就让换了歌的格子像翻牌一样滚到新顺序。 */
     showSongs(songs, look, { moved } = {}) {
       const play = moved ? measure(el) : null;
       shown = songs;
@@ -163,6 +163,8 @@ export function mountList(el, on) {
     },
     /** 只改一行上的按钮亮不亮（星标、比较区），不重画整个列表。 */
     paintButton: (id, act, lit) => lightButton(rowOf(id), act, lit),
+    /** 这几首的按钮弹一下（刚点亮）或缩一下（刚熄灭）。 */
+    popButtons: (ids, act) => ids.forEach((id) => popButton(rowOf(id), act)),
   };
   return api;
 }

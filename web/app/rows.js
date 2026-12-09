@@ -48,6 +48,16 @@ export function lightButton(row, act, lit) {
   b.setAttribute('aria-label', b.title);
 }
 
+/** 按钮刚点亮时弹一下、刚熄灭时缩一下（样子在 components.css）；连着点也从头来。 */
+export function popButton(row, act) {
+  const b = row?.querySelector(`[data-act="${act}"]`);
+  if (!b || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  b.classList.remove('is-popping', 'is-dropping');
+  void b.offsetWidth;
+  b.classList.add(b.classList.contains('is-on') ? 'is-popping' : 'is-dropping');
+  b.addEventListener('animationend', () => b.classList.remove('is-popping', 'is-dropping'), { once: true });
+}
+
 /** 改一行上常变的几样：序号、星标和比较按钮亮不亮、选中没有。 */
 export function paintRow(row, { index, starred, compared, selected }) {
   row.querySelector('.list-item-index').textContent = index;

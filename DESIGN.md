@@ -330,8 +330,8 @@ components:
   list-item-playing:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-primary}"
-  list-item-lifted:
-    backgroundColor: "{colors.surface-container}"
+  list-item-landed:
+    backgroundColor: "{colors.primary-container}"
   list-item-tags:
     width: 88px
   list-item-duration:
@@ -592,11 +592,17 @@ components:
 | --- | --- | --- |
 | `motion-state-change` | `0.16s cubic-bezier(0.2, 0.8, 0.2, 1)` | 悬停、选中、开关、按钮出现 |
 | `motion-surface-enter` | `0.28s cubic-bezier(0.2, 0.8, 0.2, 1)` | 提示条进出、比较区收起展开 |
-| `motion-reorder` | `0.4s cubic-bezier(0.2, 0.8, 0.2, 1)` | 列表重排：加、取消星标后各首滑到新位置 |
+| `motion-reorder` | `0.32s cubic-bezier(0.3, 0, 0.1, 1)` | 列表重排：换了歌的一格滚一下（翻牌） |
+| `motion-reorder-step` | `0.024s` | 列表重排：相邻两格先后滚的间隔 |
+| `motion-reorder-wave` | `0.3s` | 列表重排：要滚的格子多时，第一格到最后一格最多隔这么久（间隔跟着缩短） |
+| `motion-landing` | `1.1s ease-out` | 列表重排：改了星标的那首落下后，底色亮一下再退掉 |
+| `motion-icon-pop` | `0.42s ease-out` | 点亮星标时星星弹一下 |
 
-加、取消星标后列表重排（加了星标的排最前）：眼前的各首从原来的位置滑到新位置；改了星标的那首浮起来挪过去
-（`list-item-lifted`，白底加 `shadow-raised`，和正在放的那首同一种浮起），落下后影子退掉。挪进眼前的在新位置淡入。
-系统设了「减少动态效果」就不动，直接排好（2026-12-09 维护者要加，工单-015）。
+加、取消星标后列表重排（加了星标的排最前）像翻牌：眼前每个换了歌的格子各自滚一格，旧的滚出去、新的滚进来，
+都关在自己那一格里，不穿过别的格子（`motion-reorder`）。加星标时新的从上面滚进来，取消时从下面；
+从改了星标的那首离开的那一格开始，一格一格（`motion-reorder-step`，格子多时整道波压在 `motion-reorder-wave` 以内）滚到它落下的那一格。
+它落下后底色亮一下再退掉（`list-item-landed`，`motion-landing`）。点亮星标时星星弹一下（`motion-icon-pop`），熄灭时缩一下（`motion-surface-enter`）。
+系统设了「减少动态效果」就不滚、星星不弹，直接排好，只留落下那一下亮色（2026-12-09 维护者在三种做法里选了翻牌，工单-015）。
 
 ## Components
 

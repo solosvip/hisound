@@ -30,8 +30,8 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 .app-panel { display: grid; align-content: start; overflow-y: auto; min-height: 0; }
 
 /* 列表：至少并排两首；宽到每首都放得下波形（内容宽 waveform-show-min 加左右留白）才再多并排一首 */
-.song-list { display: grid; column-gap: var(--spacing-xl); align-content: start; overflow-y: scroll; min-height: 0;
-  overflow-anchor: none;                                   /* 重排时滚动位置不跟着某一首跑：眼前的地方不动，歌在里面挪 */
+.song-list { position: relative; display: grid; column-gap: var(--spacing-xl); align-content: start; overflow-y: scroll; min-height: 0;
+  overflow-anchor: none;                                   /* 重排时滚动位置不跟着某一首跑：眼前的地方不动，歌在里面换 */
   grid-template-columns: repeat(auto-fill,
     minmax(min(calc(var(--spacing-waveform-show-min) + var(--spacing-md) * 2), calc((100% - var(--spacing-xl)) / 2)), 1fr));
   padding: var(--spacing-xs) 0 var(--spacing-md) var(--spacing-md); }

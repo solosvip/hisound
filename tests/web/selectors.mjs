@@ -1,7 +1,7 @@
 /* 页面测试共用的几句「在页面里读东西、做动作」的表达式（交给 page.run 算），和假曲库的小工具。 */
 
 /** 列表里画出来的每一首（不算加载中的骨架）。 */
-export const shown = `[...document.querySelectorAll('#list .list-item:not(.is-skeleton)')]`;
+export const shown = `[...document.querySelectorAll('#list .list-item:not(.is-skeleton, .is-ghost)')]`;   // 重排时滚出去的旧样子不算
 export const titles = `${shown}.map((r) => r.querySelector('.list-item-title').textContent)`;
 export const loaded = `${shown}.length > 0`;
 /* 下面读东西的表达式都整个包在括号里：常拿来接 === 比较，不包的话 ?? 比 === 后算，「等它变成某个值」会一有东西就当成等到了。 */
