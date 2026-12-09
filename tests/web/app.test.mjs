@@ -70,11 +70,11 @@ describe('在 Mac App 里打开', { skip }, () => {
   test('让开窗口最上面那一条（红黄绿三个圆钮在那里）：左边栏和右边整块往下挪，底下照样贴着窗口', async () => {
     assert.equal(await page.run(`document.documentElement.classList.contains('is-app')`), true, '页面知道自己在 App 里');
     assert.equal(await page.run(top('.app-topbar')), TITLEBAR, '顶栏从那一条下面开始');
-    // 在浏览器里品牌那一行离顶就是左边栏的留白（令牌 --spacing-md），在 App 里再加上那一条
-    const inBrowser = await page.run(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--spacing-md'))`);
-    assert.equal(await page.run(top('.app-sidebar .brand')), inBrowser + TITLEBAR);
+    // 留白（令牌 --spacing-md）：在浏览器里品牌那一行离顶、比较区离底都是它；在 App 里品牌再往下挪那一条，比较区不动
+    const margin = await page.run(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--spacing-md'))`);
+    assert.equal(await page.run(top('.app-sidebar .brand')), margin + TITLEBAR);
     const bottom = await page.run(`document.querySelector('.compare-dock').getBoundingClientRect().bottom`);
-    assert.equal(bottom, 800 - 16, '比较区还是离底 16，没被挤出窗口');
+    assert.equal(bottom, 800 - margin, '比较区还是贴着窗口底（留白照旧），没被挤出窗口');
     assert.equal(await page.run(`document.documentElement.scrollHeight`), 800, '整页没多出来要滚的');
   });
 
