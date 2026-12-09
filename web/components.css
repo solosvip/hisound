@@ -62,7 +62,7 @@ button:disabled { cursor: default; }
   transition: background var(--motion-state-change), color var(--motion-state-change); }
 .nav-item > .icon { margin: 0 var(--spacing-xs); }
 .nav-item:hover, .nav-item.is-hover { background: var(--nav-item-hover-background); color: var(--color-on-surface); }
-.nav-item.is-active { background: var(--nav-item-active-background); color: var(--nav-item-active-color); }
+.nav-item.is-active { background: var(--color-primary); color: var(--nav-item-active-color); }
 .nav-item-count { margin-left: auto; font: var(--nav-item-count-font); letter-spacing: var(--nav-item-count-letter-spacing);
   font-variant-numeric: tabular-nums; color: var(--nav-item-count-color); }
 .nav-item.is-active .nav-item-count { color: var(--nav-item-active-count-color); }
