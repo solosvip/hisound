@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、换封面、删歌。
+"""hiSound 的本机小服务：读曲库和音效库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、换封面、删歌、添加新歌。
 只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
 会改曲库的只有三处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
 改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py），添加新歌（复制进曲库、原文件不动，工单-019，见 server/song_import.py）。
 换封面不写曲库：记在封面池的分配记录里（工单-018）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py；
-"jianyingMusic": "<文件夹>" 换「从剪映缓存找新歌」去哪找。
+"jianyingMusic": "<文件夹>" 换「从剪映缓存找新歌」去哪找；
+"sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效库」，只读，见 server/sfx_library.py）。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
-import hashlib
 import json
 import os
 import socketserver
@@ -24,10 +24,12 @@ from urllib.parse import parse_qs, unquote
 ROOT = Path(__file__).resolve().parent.parent                      # 仓库根目录
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
+from http_files import FileReplies  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
+from sfx_library import SfxLibrary, public as public_sfx  # noqa: E402
 from song_archive import HOW_MANUAL  # noqa: E402
 from song_import import ImportRefused, Importer, handle as import_action  # noqa: E402
 from song_details import DetailsRefused, SongDetails  # noqa: E402
@@ -116,6 +118,19 @@ _jianying = load_settings().get('jianyingMusic')
 JIANYING = Path(_jianying).expanduser() if isinstance(_jianying, str) and _jianying.strip() \
     else Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music'          # 剪映专业版放用过的音乐的地方
 IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
+_sfx = load_settings().get('sfxLibrary')
+SFX = SfxLibrary(Path(_sfx).expanduser() if isinstance(_sfx, str) and _sfx.strip() else LIB.parent / '音效库', DATA / 'sfx-index.json')  # 工单-021
+
+
+def track(item_id):
+    """试听、看波形的那一个：编号先找歌，再找音效。"""
+    return songs_cached().get(item_id) or SFX.get(item_id)
+
+
+def shown_path(folder: Path) -> str:
+    """给界面看的位置：家目录写成 ~。"""
+    home = str(Path.home())
+    return '~' + str(folder)[len(home):] if str(folder).startswith(home + os.sep) else str(folder)
 
 
 def image_type(f: Path) -> str:
@@ -232,7 +247,7 @@ def delete_songs(ids, known):
     return done, notes
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(FileReplies, BaseHTTPRequestHandler):
     server_version = 'hiSound'
     protocol_version = 'HTTP/1.1'
 
@@ -306,6 +321,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/cover-image/'):                       # 换封面时框里预览的那张（还没保存）
             f = POOL.image(path[len('/cover-image/'):])
             return self._file(f, 'image/jpeg') if f else self._send(404, b'not found', 'text/plain')
+        if path == '/api/sfx':
+            items = SFX.items()
+            return self._json(200, {'folder': shown_path(SFX.folder), 'exists': SFX.folder.is_dir(),
+                                    'effects': [public_sfx(x) for x in items.values()]})
         if path == '/api/import':
             return self._json(200, {'jobs': IMPORTER.jobs()})
         for prefix, find in (('/api/import/audio/', IMPORTER.audio), ('/api/import/cover/', IMPORTER.cover)):
@@ -314,18 +333,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not f:
                     return self._send(404, b'not found', 'text/plain')
                 return self._audio(f) if 'audio' in prefix else self._file(f, image_type(f))
-        if path.startswith('/api/peaks/'):
-            song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
-            if not song:
-                return self._send(404, b'not found', 'text/plain')
-            return self._send(200, json.dumps(MEDIA.peaks(song)).encode(), cache='private, max-age=3600')
-        for prefix in ('/audio/', '/thumb/', '/cover/'):
+        for prefix in ('/api/peaks/', '/audio/'):                  # 歌和音效都能试听、看波形
+            if path.startswith(prefix):
+                item = track(unquote(path[len(prefix):]))
+                if not item:
+                    return self._send(404, b'not found', 'text/plain')
+                if prefix == '/audio/':
+                    return self._audio(item['_audio'])
+                return self._send(200, json.dumps(MEDIA.peaks(item)).encode(), cache='private, max-age=3600')
+        for prefix in ('/thumb/', '/cover/'):
             if path.startswith(prefix):
                 song = songs_cached().get(unquote(path[len(prefix):]))
                 if not song:
                     return self._send(404, b'not found', 'text/plain')
-                if prefix == '/audio/':
-                    return self._audio(song['_audio'])
                 if prefix == '/thumb/':
                     f, ct = MEDIA.thumb(song, cover_of(song))
                 else:
@@ -338,53 +358,6 @@ class Handler(BaseHTTPRequestHandler):
         if found:
             return self._file(*found)
         return self._send(404, b'not found', 'text/plain')
-
-    def _file(self, f, ct):
-        """封面图、界面文件：浏览器每次带着上回的标记（ETag）问一句，没变回 304、不重传；换了封面（比如开了封面池）、改了界面马上看到新的。"""
-        st = f.stat()
-        tag = '"' + hashlib.sha1(f'{f}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:16] + '"'
-        if self.headers.get('If-None-Match') == tag:
-            return self._send(304, b'', ct, {'ETag': tag}, cache='private, no-cache')
-        return self._send(200, f.read_bytes(), ct, {'ETag': tag}, cache='private, no-cache')
-
-    def _audio(self, f):
-        size = f.stat().st_size
-        start, end, code = 0, size - 1, 200
-        rng = self.headers.get('Range')
-        if rng and rng.startswith('bytes=') and ',' not in rng:
-            a, _, b = rng[6:].partition('-')
-            try:
-                if a == '':
-                    start, end = max(0, size - int(b)), size - 1
-                else:
-                    start = int(a)
-                    end = min(int(b), size - 1) if b else size - 1
-            except ValueError:
-                return self._send(416, b'', 'text/plain', {'Content-Range': f'bytes */{size}'})
-            if start > end or start >= size:
-                return self._send(416, b'', 'text/plain', {'Content-Range': f'bytes */{size}'})
-            code = 206
-        length = end - start + 1
-        self._replied = True
-        self.send_response(code)
-        self.send_header('Content-Type', 'audio/mp4')
-        self.send_header('Accept-Ranges', 'bytes')
-        self.send_header('Content-Length', str(length))
-        self.send_header('Cache-Control', 'no-store')
-        if code == 206:
-            self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
-        self.end_headers()
-        if self.command == 'HEAD':
-            return
-        with f.open('rb') as fh:
-            fh.seek(start)
-            left = length
-            while left > 0:
-                chunk = fh.read(min(64 * 1024, left))
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
-                left -= len(chunk)
 
     def _post(self):
         path = self.path.split('?', 1)[0]
@@ -410,6 +383,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(*import_action(IMPORTER, path, body, refresh=lambda: songs_cached(force=True)))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
         known = songs_cached()
+        if path in ('/api/star', '/api/reveal'):                    # 音效也能打星标、在访达中显示（工单-021）
+            known = known | {str(i): fx for i in raw_ids[:200] if (fx := SFX.get(str(i)))}
         ids = [str(i) for i in raw_ids[:200] if str(i) in known]
         if not ids:
             return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
@@ -477,7 +452,7 @@ def main():
     POOL.prune()                                                    # 上次换封面时看过没选的副本：开始接请求之前清，不会清掉这次刚挑的
     IMPORTER.clean()                                                # 上次添加音乐没加的存档、曲库里加到一半的隐藏文件夹
     threading.Thread(target=warm_covers, daemon=True).start()
-    threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values())), daemon=True).start()
+    threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values()) + list(SFX.items().values())), daemon=True).start()
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:
         srv.serve_forever()

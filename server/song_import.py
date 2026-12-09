@@ -26,10 +26,10 @@ import traceback
 import uuid
 from pathlib import Path
 
+from audio_info import AUDIO_SUFFIXES
 from recognizer import MIN_SECONDS, RecognizeError, Refused
 from song_archive import INFO, STAGING, ArchiveError, archive, details, safe_name, sha256
 
-AUDIO_SUFFIXES = {'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aiff', '.aif'}
 MAX_UPLOAD = 1024 ** 3
 MAX_CHARS = 200
 CHUNK = 1024 * 1024
