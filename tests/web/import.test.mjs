@@ -50,12 +50,18 @@ describe('新页面：添加音乐', { skip }, () => {
     await server?.stop();
   });
 
-  test('顶栏「添加音乐」打开框：先是一块虚线落点，没有能加的时「加进曲库」按不了；Esc 关上', async () => {
+  test('顶栏「添加音乐」打开框：头上小字和宋体标题，一大块虚线落点；没有能加的时「加进曲库」按不了；Esc、右上角 ✕ 都能关', async () => {
     await openImport();
-    assert.equal(await page.run(`document.querySelector('${DIALOG} .import-drop-zone').hidden`), false);
+    assert.deepEqual(await page.run(`[...document.querySelectorAll('${DIALOG} .dialog-head > div')].map((e) => e.textContent)`), ['IMPORT · 导入', '添加音乐']);
+    assert.equal(await page.run(`document.querySelector('${DIALOG} .import-drop-zone').classList.contains('is-compact')`), false, '没有歌时落点是大块的');
+    assert.equal(await page.run(text(`${DIALOG} .import-drop-title`)), '把音频文件拖到这里，或点击选择');
     assert.equal(await page.run(`document.querySelector('${DIALOG} .import-list').hidden`), true);
+    assert.equal(await page.run(`document.querySelector('${DIALOG} .import-hint').hidden`), true, '还没有没认出来的歌，不提 QQ 音乐');
     assert.equal(await page.run(`document.querySelector('${DIALOG} [data-act="add"]').disabled`), true);
     await close();
+    await openImport();
+    await page.click(`${DIALOG} .dialog-head [data-act="close"]`);
+    await page.waitFor(`!${open}`, '点 ✕ 框关上');
   });
 
   test('拖文件进窗口才盖上「松手添加到曲库」；从页面里拖字、拖歌不盖', async () => {
@@ -77,6 +83,8 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.waitFor(settled, '两首都认完', 10000);
     assert.equal(await page.run(`${row('晚风')}.querySelector('.checkbox input').checked`), true);
     assert.match(await page.run(`${row('晚风')}.textContent`), /林间小屋 · 远行/);
+    assert.equal(await page.run(`document.querySelector('${DIALOG} .import-drop-zone').classList.contains('is-compact')`), true, '有歌以后落点收成一条');
+    assert.match(await page.run(text(`${DIALOG} .import-hint:not([hidden])`)), /QQ 音乐的「听歌识曲」/, '有没认出来的歌，提示用 QQ 音乐认');
     const unknownBox = `${row('不知道.mp3')}.querySelector('.checkbox input')`;
     assert.deepEqual(await page.run(`[${unknownBox}.checked, ${unknownBox}.disabled]`), [false, true], '没认出来的没填歌名勾不上');
     assert.equal(await page.run(addLabel), '加进曲库（1 首）');
@@ -111,7 +119,7 @@ describe('新页面：添加音乐', { skip }, () => {
   test('从剪映缓存找新歌：列出曲库还没有的；取消勾选就不加；加过的再找就说没有新歌', async () => {
     await openImport();
     await page.click(`${DIALOG} [data-act="clear"]`);
-    await page.waitFor(`!document.querySelector('${DIALOG} .import-drop-zone').hidden`, '清空后回到落点');
+    await page.waitFor(`!document.querySelector('${DIALOG} .import-drop-zone').classList.contains('is-compact')`, '清空后回到大块的落点');
     await page.click(`${DIALOG} .import-drop-zone [data-act="jianying"]`);
     await page.waitFor(`${settled} && !!${row('山海')}`, '剪映里的新歌认出来了', 10000);
     await page.click(`${DIALOG} .import-item .checkbox input`);
