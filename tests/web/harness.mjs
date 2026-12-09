@@ -242,6 +242,8 @@ async function connect(chrome, profile, width, height) {
     /** 在页面里发一个组合键（比如 ⌘F：shortcut('f', { metaKey: true })），只测页面自己的反应。 */
     shortcut: (key, mods) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
       { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`),
+    /** 把窗口改成 width × height（看窄窗口下的样子）。 */
+    resize: (width, height = 900) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
     async screenshot() {
       return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
     },

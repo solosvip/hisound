@@ -337,6 +337,9 @@ components:
     textColor: "{colors.on-surface-variant}"
     typography: "{typography.body-sm}"
     width: "{spacing.control-height}"
+  list-item-marks:
+    textColor: "{colors.primary}"
+    size: "{spacing.icon-sm}"
   list-item-progress:
     backgroundColor: "{colors.outline-strong}"
     height: "{spacing.line-strong}"
@@ -550,6 +553,8 @@ components:
   内容宽不到 560 收起波形，不到 `tags-show-min` 440 收起情绪标签，不到 `actions-inline-min` 380 四个按钮不再占一列，
   鼠标移上来时浮在这一条右边（白底胶囊，压在时长上），歌名留得下。
   四个按钮（星标、在访达中显示、加入比较区、永久删除）平时只露出点亮的，鼠标移上来才全部出来；删除键悬停时变红（`icon-button-danger-hover`）。
+  按钮收起时看不到哪些点亮了：加了星标、在比较区里的，时长左边留一个朱红的小图标（`list-item-marks`，`icon-sm` 12），
+  鼠标移上来按钮浮出时让开（2026-12-09 维护者定）。
 - 波形收起时，正在播的那首底下有一条细进度线（`line-strong` 粗），从歌名左边起，点它跳到那个位置。
 - 波形画成一根根竖条：条宽 `waveform-bar` 2、条距 `waveform-bar-gap` 3，两头是圆的，最安静的地方留一个圆点。
   这是画出来的图形（像图标的线宽），不是版面间距，所以不按 4 像素网格。

@@ -1,5 +1,6 @@
-/* 一首一行的 HTML（DESIGN.md 的 list-item 零件）。从左到右：序号、封面、歌名歌手、情绪、波形、时长、四个按钮
-   （星标、在访达中显示、加入比较区、永久删除）。入库日期不显示（维护者 12-09 定）。 */
+/* 一首一行的 HTML（DESIGN.md 的 list-item 零件）。从左到右：序号、封面、歌名歌手、情绪、波形、小标记、时长、四个按钮
+   （星标、在访达中显示、加入比较区、永久删除）。入库日期不显示（维护者 12-09 定）。
+   小标记两个都画上，哪个露出来由样式按对应按钮亮没亮、按钮收没收起决定，所以点星标、放进比较区时不用另外改它。 */
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { thumbUrl } from './api.js';
@@ -12,6 +13,8 @@ export const NO_COVER = icon('music');
 const LABELS = { star: ['星标', '取消星标'], cmp: ['加入比较区', '移出比较区'] };
 export const buttonLabel = (act, lit) => LABELS[act][lit ? 1 : 0];
 
+const mark = (act, ic) => `<span class="list-item-mark" data-mark="${act}">${icon(ic, true)}</span>`;
+const MARKS = mark('star', 'star') + mark('cmp', 'compare');
 const button = (act, label, ic, cls = '') => `<button class="icon-button${cls}" data-act="${act}" title="${label}" aria-label="${label}">${icon(ic)}</button>`;
 
 /** look：{ moodOf(编号) → 情绪, starred, compared, selected } */
@@ -27,6 +30,7 @@ export function rowHtml(song, look) {
     <div class="list-item-text"><div class="list-item-title">${esc(song.title)}</div><div class="list-item-artist">${esc(song.artist || '未知歌手')}</div></div>
     <div class="list-item-tags"${tagsTitle}>${tags}</div>
     ${waveHtml(song.id)}
+    <span class="list-item-marks" aria-hidden="true">${MARKS}</span>
     <span class="list-item-duration">${durationLabel(song.dur)}</span>
     <span class="list-item-progress" title="点一下跳到这里"></span>
     <div class="list-item-actions">${button('star', buttonLabel('star', look.starred), 'star', look.starred ? ' is-on' : '')}
