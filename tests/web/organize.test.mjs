@@ -105,6 +105,8 @@ describe('新页面：整理歌', { skip }, () => {
   test('拖到剪映、访达：带着按住那首的音频文件，文件名照曲库；选中几首拖，带的是按住的那首', async () => {
     const download = (title) => `application/octet-stream:a.wav:${server.url}/audio/${encodeURIComponent(id(title))}`;
     assert.equal(await page.run(dragData(rowOf(id('晚风')), 'DownloadURL')), download('晚风'));
+    await page.key('Escape');                                       // 上一条右键时选中了晚风；再点已单独选中的那首会取消，先清掉
+    await page.waitFor(`!document.querySelector('#list .list-item.is-selected')`, '没有选中的');
     const one = await page.center(`${rowOf(id('晚风'))} .list-item-text`), two = await page.center(`${rowOf(id('雾中灯塔'))} .list-item-text`);
     await page.clickAt(one.x, one.y);
     await page.clickAt(two.x, two.y, 'left', 4);                    // 按着 ⌘ 点：再选一首
