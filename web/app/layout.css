@@ -48,3 +48,8 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 :is(.compare-dock, .app-foot) > .toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
 :is(.compare-dock, .app-foot) > .toast span { overflow: hidden; text-overflow: ellipsis; }
 .drag-ghost.is-offscreen { position: fixed; top: -100vh; left: 0; } /* 拖动时浏览器拿它拍一张图跟着鼠标走，本身不露面 */
+
+/* 在 Mac App 里（规格-05）：窗口没有单独的标题栏，网页铺到最顶上；最上面那一条（红黄绿三个圆钮、按住能拖窗口）两栏各自让开，
+   高由 App 写进 --app-titlebar-height（全屏时是 0）。让出来的那一条还是各栏自己的底色，看上去只是上边留白多了一点 */
+.is-app .app-sidebar { padding-top: calc(var(--spacing-md) + var(--app-titlebar-height)); }
+.is-app .app-main { padding-top: var(--app-titlebar-height); }

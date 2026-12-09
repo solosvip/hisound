@@ -27,3 +27,8 @@ __pycache__/
 
 # 截图比对每次跑出来的新截图和差异图（检查会作为附件上传；存的截图在 tests/web/screens/，进仓库）
 tests/web/screens/out/
+
+# Mac App 编译出来的东西：Swift 的编译缓存、做好的 hiSound.app（python3 scripts/app/build_app.py 重做）
+app/.build/
+app/.swiftpm/
+build/

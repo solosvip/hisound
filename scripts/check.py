@@ -41,6 +41,9 @@ PROJECT_CHECKS = [
     # 新页面：列表的算法直接调；整页用无头 Chrome 打开真页面来测（规格-01）。Node 自带的测试工具，不装第三方包
     # 每条测试最多 60 秒；测完有东西没关也强制退出，不让整个检查卡住
     ('页面测试（Node 和无头 Chrome）', ['node', '--test', '--test-reporter=spec', '--test-timeout=60000', '--test-force-exit', 'tests/web/*.test.mjs']),
+    # Mac App（规格-05）：App、画图标的小程序都能编译；不碰窗口的那部分（找 Python、挑端口、读令牌、读原文件路径）有测试
+    ('Mac App 能编译', ['swift', 'build', '--package-path', 'app']),
+    ('Mac App 的测试（Swift）', ['swift', 'test', '--package-path', 'app']),
 ]
 
 SHOWN = 20          # 每项最多列出多少条问题，免得刷屏
@@ -112,6 +115,8 @@ def run_command(name, command):
     if result.returncode == 0:
         # node --test 最后几行是「ℹ tests 23」「ℹ pass 23」「ℹ skipped 0」：通过时也列出来，看得出测试真的跑了、没有整批跳过
         counts = [line[2:] for line in lines if re.match(r'ℹ (tests|pass|skipped|todo) \d+$', line)]
+        # swift test 每一组测完说一句「Executed 17 tests, with 0 failures …」，最后一句是全部的：同样列出来
+        counts += [m.group(0) for line in lines if (m := re.search(r'Executed \d+ tests?, with \d+ failures?', line))][-1:]
         return [], [f'{name}：' + '，'.join(counts)] if counts else []
     return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(lines[-OUTPUT_TAIL:])], []
 
