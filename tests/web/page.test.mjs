@@ -65,6 +65,22 @@ describe('新页面：全部歌曲', { skip }, () => {
     assert.equal((await page.run(titles)).length, 12);
   });
 
+  test('切到音效再切回来，列表还停在原来滚到的地方；顶栏底下的细线跟着显示的那一块走', async () => {
+    const list = `document.querySelector('#list')`, lined = `document.querySelector('.app-topbar').classList.contains('is-lined')`;
+    await page.run(`${list}.style.height = '120px'`);             // 12 首在 900 高的窗口里不用滚，把列表压矮才滚得动
+    try {
+      await page.run(`${list}.scrollTop = 60`);
+      await page.waitFor(lined, '列表往下滚了，顶栏出细线');
+      await page.click('[data-mode="sfx"]');
+      assert.equal(await page.run(lined), false, '音效那一块没滚，不出细线');
+      await page.click('[data-mode="music"]');
+      assert.equal(await page.run(`${list}.scrollTop`), 60, '切回来还停在原处');
+      assert.equal(await page.run(lined), true, '切回来细线也回来');
+    } finally {
+      await page.run(`${list}.scrollTop = 0; ${list}.style.height = ''`);
+    }
+  });
+
   test('键盘：⌘F 或 / 跳到搜索框、Esc 清空搜索；在两格切换上按左右方向键换音乐、音效', async () => {
     const inSearch = `document.activeElement === document.querySelector('.search-field input')`;
     await page.run('document.activeElement.blur()');
