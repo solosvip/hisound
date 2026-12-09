@@ -215,6 +215,7 @@ components:
     rounded: "{rounded.full}"
     height: "{spacing.control-height}"
   button-primary-disabled:
+    backgroundColor: "{colors.surface-container-high}"
     textColor: "{colors.on-disabled}"
   button-danger:
     backgroundColor: "{colors.error}"
@@ -709,8 +710,8 @@ components:
   还没有歌时是一块 160 高的虚线落点（`import-drop-zone`，比卡片深一档的纸色），中间「把音频文件拖到这里」，下面「选文件…」「从剪映缓存找新歌」。
   有歌以后落点收起，这两个按钮挪到列表上面一行（`button-tool`），右边一句进度（在认第几首、认出几首）。
   待添加的每首一行 56 高（`import-item`）：勾选框 | 40 的封面 | 歌名（13 号半粗）和「歌手 · 专辑」两行 | 右边一句状态（`import-item-status`，96 宽，右对齐）。
-  没认出来的：封面的位置是试听键（点了放这首，再点停），歌名、歌手是两个输入框，填了歌名自动勾上；
-  曲库里已经有的、出了错的：字变浅（`import-item-muted`），不能勾，出错的原因用错误红（`import-item-error`）写在第二行；正在认的那首封面一明一暗。
+  没认出来的：封面的位置是试听键（点了放这首，再点停），歌名、歌手是两个输入框，填了歌名才勾得上（自动勾上）；
+  曲库里已经有的（「已经有了」）、这一批里拖了两次的（「重复了」）、出了错的：字变浅（`import-item-muted`），不能勾，出错的原因用错误红（`import-item-error`）写在第二行；正在认的那首封面一明一暗。
   行多了列表这一块自己滚（最高 336，正好 6 行），上下各一条细线；框不超出窗口。
   右下「关闭」和「加进曲库（N 首）」（`button-primary`，一首没勾时变浅、不能点：`button-primary-disabled`）；左下「清空列表」（`button-ghost`）。
 - **拖文件进窗口（`import-drop`）**：从访达拖音频文件到 hiSound 窗口任何地方，整个窗口盖一层纸色（92% 不透明），

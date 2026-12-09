@@ -19,12 +19,13 @@ const row = (words) => `[...document.querySelectorAll('${DIALOG} .import-item')]
 const settled = `(document.querySelectorAll('${DIALOG} .import-item').length > 0 && !document.querySelector('${DIALOG} .import-item.is-working'))`;
 const addLabel = text(`${DIALOG} [data-act="add"]`);
 
-/** 在页面里发一次拖放事件（浏览器从访达拖文件进来时发的那种）。files 是 [[文件名, 内容文字]]；plain 给了就是从页面里拖字，不是文件。 */
-const drag = (kind, files, plain) => `(() => {
+/** 在页面里发一次拖放事件（浏览器从访达拖文件进来时发的那种）。files 是 [[文件名, 内容文字]]；plain 给了就是从页面里拖字，不是文件；
+    on 是发在哪个元素上（默认 body）。 */
+const drag = (kind, files, plain, on = 'document.body') => `(() => {
   const dt = new DataTransfer();
   ${JSON.stringify(files)}.forEach(([name, content]) => dt.items.add(new File([content], name)));
   ${plain ? `dt.setData('text/plain', ${JSON.stringify(plain)});` : ''}
-  document.body.dispatchEvent(new DragEvent(${JSON.stringify(kind)}, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  ${on}.dispatchEvent(new DragEvent(${JSON.stringify(kind)}, { bubbles: true, cancelable: true, dataTransfer: dt }));
 })()`;
 
 describe('新页面：添加音乐', { skip }, () => {
@@ -64,7 +65,9 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.run(drag('dragenter', [['a.mp3', 'x']]));
     assert.equal(await page.run(shown), true);
     await page.run(drag('dragleave', [['a.mp3', 'x']]));
-    assert.equal(await page.run(shown), false, '拖出窗口就撤掉');
+    assert.equal(await page.run(shown), true, '盖出来那一刻底下的元素会收到离开：不算拖出窗口');
+    await page.run(drag('dragleave', [['a.mp3', 'x']], '', `document.querySelector('.import-drop')`));
+    assert.equal(await page.run(shown), false, '从盖住整个窗口的这层上离开，才是拖出了窗口');
   });
 
   test('拖进来的歌认好了：认出来的打勾，没认出来的填了歌名自动打勾，加进曲库后列表里马上有', async () => {
@@ -74,10 +77,12 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.waitFor(settled, '两首都认完', 10000);
     assert.equal(await page.run(`${row('晚风')}.querySelector('.checkbox input').checked`), true);
     assert.match(await page.run(`${row('晚风')}.textContent`), /林间小屋 · 远行/);
-    assert.equal(await page.run(`${row('不知道.mp3')}.querySelector('.checkbox input').checked`), false);
+    const unknownBox = `${row('不知道.mp3')}.querySelector('.checkbox input')`;
+    assert.deepEqual(await page.run(`[${unknownBox}.checked, ${unknownBox}.disabled]`), [false, true], '没认出来的没填歌名勾不上');
     assert.equal(await page.run(addLabel), '加进曲库（1 首）');
+    assert.equal(await page.run(text(`${DIALOG} .import-progress`)), '认出 1 首');
     await page.type(`${DIALOG} .import-item input[name="title"]`, '雨后的公园');
-    assert.equal(await page.run(`${row('不知道.mp3')}.querySelector('.checkbox input').checked`), true, '填了歌名自动勾上');
+    assert.deepEqual(await page.run(`[${unknownBox}.checked, ${unknownBox}.disabled]`), [true, false], '填了歌名自动勾上');
     assert.equal(await page.run(addLabel), '加进曲库（2 首）');
     await page.click(`${DIALOG} [data-act="add"]`);
     await page.waitFor(`!${open}`, '加完框关上', 10000);

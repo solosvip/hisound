@@ -13,30 +13,39 @@ const AUDIO = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'aiff', 'aif']
 const MAX_FILE = 1024 ** 3;
 const POLL_MS = 1000;
 const WORKING = new Set(['uploading', 'waiting', 'identifying']);
-const MUTED = new Set(['uploading', 'waiting', 'exists', 'failed']);
+const MUTED = new Set(['uploading', 'waiting', 'exists', 'duplicate', 'failed']);
 const STATUS = { uploading: '传进来…', waiting: '排队中', identifying: '正在认…', found: '认出来了', unknown: '没认出来',
-  exists: '已经有了', failed: '没认成', added: '加进曲库了' };
+  exists: '已经有了', duplicate: '重复了', failed: '没认成', added: '加进曲库了' };
 
 // 框关了也留着：再打开接着看，填了一半的歌名、取消的勾都还在
 let jobs = [], locals = [], localCount = 0, current = null;
 const picked = new Map(), typed = new Map();
 
-const isChecked = (job) => {
-  if (job.state === 'added') return true;
-  if (job.state === 'found') return picked.get(job.id) ?? true;
-  if (job.state === 'unknown') return picked.get(job.id) ?? Boolean(typed.get(job.id)?.title);
-  return false;
-};
-const chosen = () => jobs.filter((j) => (j.state === 'found' || j.state === 'unknown') && isChecked(j));
+const titled = (job) => Boolean(typed.get(job.id)?.title);
+/** 歌名歌手是认出来的（认出来了、已加进曲库）。 */
+const named = (job) => job.state === 'found' || job.state === 'added';
+/** 勾得上吗：认出来的能；没认出来的填了歌名才能（规格-03）。 */
+const checkable = (job) => job.state === 'found' || (job.state === 'unknown' && titled(job));
+const isChecked = (job) => job.state === 'added' || (checkable(job) && (picked.get(job.id) ?? true));
+const chosen = () => jobs.filter((j) => checkable(j) && isChecked(j));
 
 function detailOf(job) {
-  if (job.state === 'found' || job.state === 'added') return [job.artist || '未知歌手', job.album].filter(Boolean).join(' · ');
-  if (job.state === 'exists') return job.error || `和曲库里的「${job.song}」是同一首`;
+  if (named(job)) return [job.artist || '未知歌手', job.album].filter(Boolean).join(' · ');
+  if (job.state === 'exists') return `和曲库里的「${job.song}」是同一首`;
+  if (job.state === 'duplicate') return job.error;
   return job.state === 'failed' ? job.error : '';
 }
 
+/** 右边一句进度：在认第几首（共几首）、认出几首；都认完了先说 note（比如剪映缓存里没有新歌），没有就说认出几首。 */
+function progressText(all, note) {
+  const count = (states) => all.filter((j) => states.includes(j.state)).length;
+  const found = count(['found', 'added']), working = count([...WORKING]);
+  if (!working) return note || (found ? `认出 ${found} 首` : '');
+  return [`在认第 ${all.length - working + 1} 首，共 ${all.length} 首`, found && `认出 ${found} 首`].filter(Boolean).join(' · ');
+}
+
 function rowHtml(job) {
-  const title = job.state === 'found' || job.state === 'added' ? job.title : job.name;
+  const title = named(job) ? job.title : job.name;
   const box = `<label class="checkbox"><input type="checkbox" aria-label="加进曲库：${esc(title)}">${icon('check')}</label>`;
   const status = `<div class="import-item-status">${STATUS[job.state]}</div>`;
   if (job.state === 'unknown') {
@@ -74,7 +83,7 @@ const cardHtml = () => {
     回 { addFiles(文件们) }：拖进窗口的文件交给它。 */
 export function openImport({ added, volume }) {
   if (current) return current;
-  let busy = false, timer = 0, note = '', listening = null, asked = 0;
+  let busy = false, timer = 0, note = '', listening = null, latestAsk = 0;
   const rows = new Map();
   const audio = new Audio();
   const { card, close } = openDialog({
@@ -125,7 +134,7 @@ export function openImport({ added, volume }) {
         el.dataset.id = job.id;
         el.innerHTML = rowHtml(job);
         if (job.state === 'unknown') ['title', 'artist'].forEach((k) => { $(`[name="${k}"]`, el).value = typed.get(job.id)?.[k] || ''; });
-        if (job.state !== 'found' && job.state !== 'added') el.title = `原文件：${job.name}`;
+        if (!named(job)) el.title = `原文件：${job.name}`;
         if (r) r.el.replaceWith(el);
         r = { el, key };
         rows.set(job.id, r);
@@ -134,7 +143,7 @@ export function openImport({ added, volume }) {
         + `${WORKING.has(job.state) ? ' is-working' : ''}${listening === job.id ? ' is-playing' : ''}`;
       const box = $('.checkbox input', r.el);
       box.checked = isChecked(job);
-      box.disabled = busy || !(job.state === 'found' || job.state === 'unknown');
+      box.disabled = busy || !checkable(job);
       const want = prev ? prev.nextElementSibling : list.firstElementChild;
       if (r.el !== want) list.insertBefore(r.el, want);
       prev = r.el;
@@ -144,28 +153,25 @@ export function openImport({ added, volume }) {
     $('.import-tools', card).hidden = !some;
     list.hidden = !some;
     $('[data-act="clear"]', card).hidden = !some;
-    const count = (st) => all.filter((j) => st.includes(j.state)).length;
-    const working = count([...WORKING]), ready = count(['found', 'unknown']);
-    const progress = working ? [ready && `认好 ${ready} 首`, `还有 ${working} 首在认`].filter(Boolean).join(' · ') : '';
-    $('.import-progress', card).textContent = progress || note || (ready ? `认好 ${ready} 首` : '');
+    $('.import-progress', card).textContent = progressText(all, note);
     const n = chosen().length;
     if (!busy) addButton.textContent = n ? `加进曲库（${n} 首）` : '加进曲库';
     addButton.disabled = busy || !n;
     clearTimeout(timer);
-    if (jobs.some((j) => WORKING.has(j.state))) timer = setTimeout(refresh, POLL_MS);
+    if (all.some((j) => WORKING.has(j.state))) timer = setTimeout(refresh, POLL_MS);   // 传到一半关了框再打开，也接着看
   }
 
-  /** 换上服务回的这一批。asked 让晚到的旧回答（比如传文件之前发出去的那次刷新）不盖掉新的。 */
-  function take(fresh) {
-    asked += 1;
+  /** 换上服务回的这一批。latestAsk 让晚到的旧回答（比如传文件之前发出去的那次刷新）不盖掉新的。 */
+  function showJobs(fresh) {
+    latestAsk += 1;
     jobs = fresh;
   }
 
   async function refresh() {
-    const mine = ++asked;
+    const mine = ++latestAsk;
     try {
       const fresh = await loadImport();
-      if (mine === asked) jobs = fresh;
+      if (mine === latestAsk) jobs = fresh;
     } catch (e) {
       showError(e.message);
     }
@@ -190,7 +196,7 @@ export function openImport({ added, volume }) {
       try {
         const got = await uploadImport(file);
         locals = locals.filter((j) => j !== job);
-        take(jobs.some((j) => j.id === got.id) ? jobs : [...jobs, got]);
+        showJobs(jobs.some((j) => j.id === got.id) ? jobs : [...jobs, got]);
       } catch (e) {
         Object.assign(job, { state: 'failed', error: e.message });
       }
@@ -204,7 +210,7 @@ export function openImport({ added, volume }) {
     showError('');
     try {
       const res = await importFromJianying();
-      take(res.jobs);
+      showJobs(res.jobs);
       note = res.found ? '' : '剪映缓存里没有曲库还没有的歌';
     } catch (e) {
       showError(e.message);
@@ -217,8 +223,6 @@ export function openImport({ added, volume }) {
   async function add() {
     const items = chosen();
     if (busy || !items.length) return;
-    const blank = items.find((j) => j.state === 'unknown' && !typed.get(j.id)?.title);
-    if (blank) return showError(`「${blank.name}」没认出来，填上歌名再加，或者取消勾选`, rows.get(blank.id)?.el);
     busy = true;
     addButton.classList.add('is-loading');
     addButton.textContent = '加进曲库中…';
@@ -227,13 +231,13 @@ export function openImport({ added, volume }) {
     let done = false;
     try {
       const res = await addImported(items.map((j) => ({ id: j.id, ...(j.state === 'unknown' ? typed.get(j.id) : {}) })));
-      take(res.jobs);
+      showJobs(res.jobs);
       if (res.added.length) added(res.added);
       done = !Object.keys(res.notes).length;
       if (!done) showError(res.error);
     } catch (e) {
       showError(e.message);
-      take(await loadImport().catch(() => jobs));
+      showJobs(await loadImport().catch(() => jobs));
     }
     busy = false;
     addButton.classList.remove('is-loading');
@@ -246,7 +250,7 @@ export function openImport({ added, volume }) {
     if (busy) return;
     listen(null);
     try {
-      take(await clearImport());
+      showJobs(await clearImport());
     } catch (e) {
       return showError(e.message);
     }
@@ -298,7 +302,7 @@ export function openImport({ added, volume }) {
     if (!row || e.target.type !== 'text') return;
     const fields = { title: $('[name="title"]', row).value.trim(), artist: $('[name="artist"]', row).value.trim() };
     typed.set(row.dataset.id, fields);
-    if (e.target.name === 'title') picked.set(row.dataset.id, Boolean(fields.title));   // 填了歌名自动打勾，删空了取消
+    if (e.target.name === 'title') picked.delete(row.dataset.id);   // 填了歌名自动打勾；删空了勾不上
     e.target.closest('.text-field').classList.remove('is-error');
     paint();
   });

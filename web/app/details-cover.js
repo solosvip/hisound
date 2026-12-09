@@ -1,6 +1,6 @@
 /* 详情框里换封面（工单-018，规格-02）：大封面下面「换一张」（开着封面池才有）和「选图片…」，把图片从访达拖到大封面上也行。
    换了的先在框里预览；点保存时详情框用 chosen() 拿到这张的编号去换，点取消什么都不变。曲库里的文件一律不碰。 */
-import { $ } from './dom.js';
+import { $, hasFiles } from './dom.js';
 import { coverImageUrl, shuffleCover, uploadCover } from './api.js';
 
 const MAX_IMAGE = 30 * 1024 * 1024;                        // 和服务的上限一样：太大的不用传上去再被拒
@@ -11,7 +11,6 @@ export const coverToolsHtml = (pool) => `<div class="details-cover-tools">
     ${pool ? '<button class="button-ghost" data-act="shuffle">换一张</button>' : ''}<button class="button-ghost" data-act="pick">选图片…</button>
     <input type="file" accept="image/*" tabindex="-1" hidden></div>`;
 
-const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 
 /** 接上框里封面的按钮和拖图：card 是详情框，scrim 是它后面的遮罩，songId 是这首的编号。
     onError(一句话) 出错时说（空字符串是清掉）；saving() 回 true 时（正在保存）不再换图。

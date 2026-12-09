@@ -53,11 +53,11 @@
 .import-tools { display: flex; align-items: center; margin: var(--spacing-lg) 0 var(--spacing-sm) calc(var(--spacing-md) * -1); }   /* 图标和勾选框左边齐 */
 .import-progress { margin-left: auto; font: var(--import-item-status-font); color: var(--import-item-status-color); font-variant-numeric: tabular-nums;
   white-space: nowrap; }
-/* 列表左右各多出 4 给勾选框的焦点框（滚动的区域会把伸出去的部分裁掉），上下两条细线画在背景上，还是和标题一样宽 */
+/* 列表左右各多出 12：勾选框的点击范围（44 见方）和焦点框伸出去的部分不被滚动的区域裁掉；上下两条细线画在背景上，还是和标题一样宽 */
 .import-list { flex: 0 1 auto; min-height: calc(var(--import-item-height) * 2); max-height: var(--import-list-height); overflow-y: auto;
-  overscroll-behavior: contain; margin: 0 calc(var(--spacing-xs) * -1); padding: 0 var(--spacing-xs);
-  background: linear-gradient(var(--color-outline), var(--color-outline)) top / calc(100% - var(--spacing-xs) * 2) 1px no-repeat,
-    linear-gradient(var(--color-outline), var(--color-outline)) bottom / calc(100% - var(--spacing-xs) * 2) 1px no-repeat; }
+  overscroll-behavior: contain; margin: 0 calc(var(--spacing-md) * -1); padding: 0 var(--spacing-md);
+  background: linear-gradient(var(--color-outline), var(--color-outline)) top / calc(100% - var(--spacing-md) * 2) 1px no-repeat,
+    linear-gradient(var(--color-outline), var(--color-outline)) bottom / calc(100% - var(--spacing-md) * 2) 1px no-repeat; }
 .import-item { display: flex; align-items: center; gap: var(--spacing-md); height: var(--import-item-height); color: var(--import-item-color); }
 .import-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-xs); }
 .import-item-title, .import-item-detail, .import-item-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -83,7 +83,8 @@
 .import-drop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; pointer-events: none; opacity: 0;
   transition: opacity var(--motion-state-change); }
 .import-drop::before { content: ""; position: absolute; inset: 0; background: var(--import-drop-background); opacity: .92; }
-.import-drop.is-shown { opacity: 1; }
+.import-drop.is-shown { opacity: 1; pointer-events: auto; }            /* 盖出来以后这层自己接住拖动，里面的字不接 */
+.import-drop * { pointer-events: none; }
 .import-drop-target { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-sm);
   width: var(--import-drop-target-width); height: var(--import-drop-target-height); border: var(--spacing-line-strong) dashed var(--color-primary);
   border-radius: var(--import-drop-target-rounded); background: var(--import-drop-target-background); color: var(--import-drop-target-color);

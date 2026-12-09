@@ -190,6 +190,7 @@
   --button-primary-letter-spacing: var(--letter-spacing-title-md);
   --button-primary-rounded: var(--rounded-full);
   --button-primary-height: var(--spacing-control-height);
+  --button-primary-disabled-background: var(--color-surface-container-high);
   --button-primary-disabled-color: var(--color-on-disabled);
   --button-danger-background: var(--color-error);
   --button-danger-color: var(--color-on-error);

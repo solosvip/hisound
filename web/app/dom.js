@@ -4,6 +4,8 @@ export const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ENTITIES[c]);
+/** 拖的是不是文件（从访达拖进来的），不是页面里的字或歌。 */
+export const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 
 /** 令牌的数值（像素），比如 token('--spacing-sm') → 8。 */
 export const token = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
