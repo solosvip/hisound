@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
-import { daysAgo, dragTo, loaded, menuChecked, menuPick, rightClick, rowOf, songId, text, titles } from './selectors.mjs';
+import { daysAgo, dragData, dragTo, loaded, menuChecked, menuPick, rightClick, rowOf, songId, text, titles } from './selectors.mjs';
 
 const skip = skipWithoutChrome();
 const SONGS = [
@@ -100,6 +100,18 @@ describe('新页面：整理歌', { skip }, () => {
     assert.equal(await page.run(`!!document.querySelector('.is-drop-target')`), false, '放下后情绪不再亮着');
     const { songs } = await library();
     assert.deepEqual(songs.filter((s) => s.moods.length).map((s) => s.id).sort(), [id('Neon Drift'), id('晚风')].sort(), '服务记下了');
+  });
+
+  test('拖到剪映、访达：带着按住那首的音频文件，文件名照曲库；选中几首拖，带的是按住的那首', async () => {
+    const download = (title) => `application/octet-stream:a.wav:${server.url}/audio/${encodeURIComponent(id(title))}`;
+    assert.equal(await page.run(dragData(rowOf(id('晚风')), 'DownloadURL')), download('晚风'));
+    const one = await page.center(`${rowOf(id('晚风'))} .list-item-text`), two = await page.center(`${rowOf(id('雾中灯塔'))} .list-item-text`);
+    await page.clickAt(one.x, one.y);
+    await page.clickAt(two.x, two.y, 'left', 4);                    // 按着 ⌘ 点：再选一首
+    await page.waitFor(`document.querySelectorAll('#list .list-item.is-selected').length === 2`, '选中了两首');
+    assert.equal(await page.run(dragData(rowOf(id('雾中灯塔')), 'DownloadURL')), download('雾中灯塔'));
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('#list .list-item.is-selected')`, '取消选中');
   });
 
   test('点情绪只看放进去的歌；双击改名，标题和标签跟着改', async () => {

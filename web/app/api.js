@@ -25,7 +25,7 @@ async function request(url, init) {
 const getJson = (url) => request(url);
 const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-/** 曲库：{ songs: [{ id, title, artist, dur, added, hasCover, moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }] } */
+/** 曲库：{ songs: [{ id, title, artist, dur, added, hasCover, file 音频文件名, moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }] } */
 export const loadLibrary = () => getJson('/api/songs');
 
 /** 一首的波形：120 个 0~100 的整数。 */

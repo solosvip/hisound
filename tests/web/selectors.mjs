@@ -44,6 +44,15 @@ export const dragTo = (from, to) => `(() => {
   fire(a, 'dragend');
 })()`;
 
+/** 从 from 开始拖、不放下就松开：读出这次拖动带着的 type 数据（比如拖到页面外用的 DownloadURL）。 */
+export const dragData = (from, type) => `(() => {
+  const dt = new DataTransfer(), a = document.querySelector(${JSON.stringify(from)});
+  a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  const got = dt.getData(${JSON.stringify(type)});
+  a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+  return got;
+})()`;
+
 /** 记下试听的经过（交给 page.run）：播放器每次开始放、放到头、出错，列表里每一行变成在放或不在放、时长那里显示什么，都带上时间记进 window.__trail。
     测试失败时把 trail 读出来写进说明，在检查机上也看得到当时发生了什么。 */
 export const TRACE_PLAYBACK = `(() => {
