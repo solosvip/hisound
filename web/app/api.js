@@ -9,22 +9,40 @@ const offlineListeners = [];
 /** 登记：任何一次请求发现连不上服务时调 fn()。 */
 export const whenOffline = (fn) => offlineListeners.push(fn);
 
-async function getJson(url) {
+async function request(url, init) {
   let res;
   try {
-    res = await fetch(url, { cache: 'no-store' });
+    res = await fetch(url, { cache: 'no-store', ...init });
   } catch {
     offlineListeners.forEach((fn) => fn());
     throw new ApiError(OFFLINE);
   }
-  if (!res.ok) throw new ApiError(`服务出错了（${res.status}），详情见服务日志。`);
-  return res.json();
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(body?.error || `服务出错了（${res.status}），详情见服务日志。`);
+  return body;
 }
 
-/** 曲库：{ songs: [{ id, title, artist, dur, added, hasCover, … }], hours, bytes, stars } */
+const getJson = (url) => request(url);
+const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** 曲库：{ songs: [{ id, title, artist, dur, added, hasCover, moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }] } */
 export const loadLibrary = () => getJson('/api/songs');
 
 /** 一首的波形：120 个 0~100 的整数。 */
 export const loadPeaks = (id) => getJson(`/api/peaks/${enc(id)}`);
 
 export const thumbUrl = (id) => `/thumb/${enc(id)}`;
+export const audioUrl = (id) => `/audio/${enc(id)}`;
+
+/** 加上或去掉星标，回全部星标 {编号: 时间}。 */
+export const setStars = async (ids, on) => (await postJson('/api/star', { ids, on })).stars;
+
+/** 在访达里显示这几首（一起选中，好整批拖走）。 */
+export const reveal = (ids) => postJson('/api/reveal', { ids });
+
+/** 永久删除：回 { deleted: [删掉的编号], notes: {编号: 没删的原因或没删干净的说明} }；一首都没删成时抛出原因。 */
+export const deleteSongs = (ids) => postJson('/api/delete', { ids });
+
+/** 情绪的动作：create（name）、rename（mood, name）、remove（mood）、put / take（mood, ids）。
+    回全部情绪和每首的归属 { moods, songs: {歌的编号: [情绪编号]} }，新建时还有 mood。 */
+export const moodAction = (action, args) => postJson('/api/moods', { action, ...args });

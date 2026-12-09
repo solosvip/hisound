@@ -1,25 +1,32 @@
-/* 整页的排布：左边栏、顶栏、列表放在哪。零件长什么样在 components.css；这里也只引用令牌。 */
+/* 整页的排布：左边栏、顶栏、列表、比较区放在哪。零件长什么样在 components.css；这里也只引用令牌。 */
 html, body { height: 100%; overflow: hidden; }
 body { background: var(--color-surface); color: var(--color-on-surface); font: var(--font-body-md); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 .app { display: grid; grid-template-columns: var(--app-sidebar-width) minmax(0, 1fr); width: 100vw; height: 100vh; }
 
-/* 左边栏：品牌、两格切换、搜索、导航，最底下是曲库总量 */
+/* 左边栏：品牌、两格切换、搜索、导航、情绪，最底下是曲库总量 */
 .app-sidebar { display: flex; flex-direction: column; min-height: 0; padding: var(--spacing-md); gap: var(--spacing-xs);
   background: var(--app-sidebar-background); color: var(--app-sidebar-color);
   box-shadow: inset -1px 0 0 var(--color-outline); } /* 右边的细线画在里面、不占宽：里面的东西 208 宽，两格切换每格正好 100，边缘落在整像素上 */
+.app-sidebar > * { flex: none; } /* 窗口矮时不压扁切换和搜索框，只让情绪那一列自己滚 */
 .app-sidebar .segmented { margin-top: var(--spacing-sm); }
 .app-sidebar .search-field { margin: var(--spacing-sm) 0; }
 .app-nav[data-for="sfx"] { margin-top: var(--spacing-sm); } /* 音效那边没有搜索框，导航和切换之间照样空开 */
-.app-nav { display: flex; flex-direction: column; }
+.app-sidebar .sidebar-section-label { margin-top: var(--spacing-lg); }
+.app-nav, .app-moods { display: flex; flex-direction: column; }
+.app-nav > *, .app-moods > * { flex: none; }
+.app-sidebar > .app-moods { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.app-moods .nav-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-sidebar-hint { padding: var(--spacing-xs) var(--spacing-sm); font: var(--font-body-sm); color: var(--color-on-surface-subtle); }
 .app-sidebar-foot { margin-top: auto; padding: var(--spacing-sm); font: var(--font-body-sm); color: var(--color-on-surface-subtle);
   font-variant-numeric: tabular-nums; }
 
-/* 右边：顶栏，下面是音乐的列表或音效的空页面（同一时间只显示一块） */
-.app-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+/* 右边：顶栏，下面是音乐的列表或音效的空页面（同一时间只显示一块），最下面是比较区 */
+.app-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .app-topbar { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--spacing-md); height: var(--spacing-topbar-height);
   padding: 0 var(--spacing-xl); transition: box-shadow var(--motion-state-change); }
 .app-topbar.is-lined { box-shadow: 0 1px 0 var(--color-outline); } /* 列表往下滚了，顶栏底下出一条细线 */
+.menu-anchor { position: relative; }
 .app-panel { display: grid; align-content: start; overflow-y: auto; min-height: 0; }
 
 /* 列表：至少并排两首；宽到每首都放得下波形（内容宽 waveform-show-min 加左右留白）才再多并排一首 */
@@ -32,6 +39,12 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 .song-list::-webkit-scrollbar-thumb { background: var(--color-outline-strong); border-radius: var(--rounded-full); border: var(--spacing-xs) solid transparent;
   background-clip: padding-box; }
 .song-list > .error-message { grid-column: 1 / -1; margin: var(--spacing-xl) 0; } /* 左右和一首一首的边对齐 */
-/* 试听做好之前（工单-006）波形还不能点：先不出手形、不出悬停的细线，免得像个点了没反应的东西 */
-.song-list .waveform { cursor: default; }
-.song-list .waveform-hover { display: none; }
+
+/* 比较区浮在底部；提示条浮在比较区上方，比较区收起、展开都跟着 */
+.app-main > .compare-dock { margin: 0 var(--spacing-md) var(--spacing-md); }
+.compare-dock > .toast { position: absolute; left: 50%; bottom: calc(100% + var(--spacing-lg)); z-index: 50; max-width: 100%;
+  transform: translate(-50%, var(--spacing-sm)); opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-surface-enter), transform var(--motion-surface-enter); }
+.compare-dock > .toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
+.compare-dock > .toast span { overflow: hidden; text-overflow: ellipsis; }
+.drag-ghost.is-offscreen { position: fixed; top: -100vh; left: 0; } /* 拖动时浏览器拿它拍一张图跟着鼠标走，本身不露面 */

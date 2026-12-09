@@ -1,7 +1,8 @@
-/* 新页面（/new，工单-005）：用假曲库起服务，在无头 Chrome 里打开真页面，读出页面上显示的东西来断言。 */
+/* 新页面（/new，工单-005）的底子：列表、搜索、音乐｜音效切换、键盘、出错。用假曲库起服务，在无头 Chrome 里打开真页面，读出页面上显示的东西来断言。 */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
+import { loaded, shown, titles } from './selectors.mjs';
 
 const skip = skipWithoutChrome();
 const SONGS = [
@@ -10,9 +11,6 @@ const SONGS = [
   { title: '雾中灯塔', artist: 'Neon Rivers', added: '2026-11-02T10:00:00' },
   ...Array.from({ length: 9 }, (_, i) => ({ title: `占位歌 ${i + 1}`, artist: '占位歌手', added: `2025-0${i + 1}-01T10:00:00` })),
 ];
-const shown = `[...document.querySelectorAll('#list .list-item:not(.is-skeleton)')]`;
-const titles = `${shown}.map((r) => r.querySelector('.list-item-title').textContent)`;
-const loaded = `${shown}.length > 0`;
 
 describe('新页面：全部歌曲', { skip }, () => {
   let server, page;

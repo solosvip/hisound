@@ -123,7 +123,8 @@ spacing:
   waveform-bar: 2px
   waveform-bar-gap: 3px
   waveform-show-min: 560px
-  date-show-min: 720px
+  tags-show-min: 440px
+  actions-inline-min: 380px
   tag-height: 20px
   compare-card-height: 56px
 rounded:
@@ -213,6 +214,12 @@ components:
     typography: "{typography.title-md}"
     rounded: "{rounded.full}"
     height: "{spacing.control-height}"
+  button-danger:
+    backgroundColor: "{colors.error}"
+    textColor: "{colors.on-error}"
+    typography: "{typography.title-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
   button-tool:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface-variant}"
@@ -242,6 +249,9 @@ components:
     textColor: "{colors.primary}"
   icon-button-disabled:
     textColor: "{colors.on-disabled}"
+  icon-button-danger-hover:
+    backgroundColor: "{colors.error-container}"
+    textColor: "{colors.error}"
   switch:
     backgroundColor: "{colors.outline-strong}"
     rounded: "{rounded.full}"
@@ -281,6 +291,12 @@ components:
     textColor: "{colors.on-surface}"
   menu-item-check:
     textColor: "{colors.primary}"
+  menu-item-danger:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.error}"
+  menu-item-danger-hover:
+    backgroundColor: "{colors.error-container}"
+    textColor: "{colors.error}"
   kbd:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-variant}"
@@ -316,11 +332,6 @@ components:
     textColor: "{colors.on-surface-primary}"
   list-item-tags:
     width: 88px
-  list-item-date:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.on-surface-variant}"
-    typography: "{typography.body-sm}"
-    width: 40px
   list-item-duration:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface-variant}"
@@ -452,6 +463,18 @@ components:
   toast-error-icon:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-error}"
+  dialog:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-sm}"
+    rounded: "{rounded.xl}"
+    width: 400px
+  dialog-detail:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-md}"
+  dialog-scrim:
+    backgroundColor: "{colors.scrim}"
   drag-ghost:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -492,13 +515,15 @@ components:
 （播放进度、星标、开关、焦点、选中的比较卡）。
 
 密度优先：一行左右并排两首（很宽时三首），每首一条 48 像素高、封面 40 像素（2026-12-08 维护者选的「适中」）。
-一条里放不下时按顺序收起：先收入库日期，再收波形；情绪标签一直留着。
+一条里放不下时按顺序收起：先收波形，再收情绪标签，最后四个按钮不再占地方、悬停时浮在右边；歌名和时长一直留着。
+入库日期不在一首里显示（2026-12-09 维护者定），按「最近入库」排序照旧。
 
 ## Colors
 
 - **朱红 Primary (#d4400a)**：唯一的点睛色。播放进度、点亮的星标、打开的开关、焦点框、选中的比较卡。不要拿它做大面积底色。
 - **文字用的朱红 (#b53608)**：正在播放那首的歌名和时长。比点睛色深一档，保证在白底上对比度够。
 - **纸色 Surface (#fbfaf7)**：主区的底。侧栏是更深一点的 #f2f0ea；浮起来的卡片、正在播放那首是纯白。
+- **错误红 Error (#b42318)**：只给「找不回来」的动作和出错的话：删除键悬停、确认框里的删除按钮、菜单里的永久删除、出错条。
 - **墨色 On-surface (#18181b)**：正文和标题。次要文字 #505057，再次要的 #6b6b72（只用于说明、计数、占位）。
 - **反色 (#18181b 底、白字)**：选中的导航、主按钮、提示条、悬停时间——小面积的「重」元素。
 - **情绪色**：六种，按情绪新建的顺序轮着用。圆点用原色；标签的底是原色 12% 叠在纸色上，字是原色 60% 掺墨色。
@@ -517,13 +542,14 @@ components:
 
 - 4 像素网格：边距、间距、控件高度、图标外框、栏宽都是 4 的倍数；1 像素的细线、阴影参数、胶囊圆角例外。
 - 左边栏 232 宽；品牌下面是「音乐｜音效」两格切换（`segmented`：浅灰的槽里一块浮起来的白底，切换时滑过去），再往下是搜索和导航。
-  顶栏 56 高，放标题、排序、悬停试听、音量、添加音乐。
+  顶栏 56 高，放标题、排序、悬停试听、音量（「添加音乐」等添加新歌的流程做好再放，不放点了没反应的按钮）。
 - 列表一行并排两首；每首宽到放得下波形（内容宽 `waveform-show-min` 560，加上左右留白共 584）时才再多并排一首。
-- 一首里从左到右：序号 | 封面 | 歌名和歌手 | 情绪 | 波形 | 入库 | 时长 | 三个按钮。
+- 一首里从左到右：序号 | 封面 | 歌名和歌手 | 情绪 | 波形 | 时长 | 四个按钮。
 - 序号按当前列表的顺序从 1 数起：左右并排的两首是 1、2，下一行 3、4。序号那一列的宽按曲库总首数的位数算（至少两位），
   个位对齐；换到星标、情绪、搜索结果时这一列不变宽窄，封面不跳。正在播的那首，序号和歌名一起变朱红。
-  内容宽不到 560 收起波形，不到 `date-show-min` 720 收起入库日期。
-  三个按钮（星标、在访达中显示、加入比较区）平时只露出点亮的，鼠标移上来才全部出来。
+  内容宽不到 560 收起波形，不到 `tags-show-min` 440 收起情绪标签，不到 `actions-inline-min` 380 四个按钮不再占一列，
+  鼠标移上来时浮在这一条右边（白底胶囊，压在时长上），歌名留得下。
+  四个按钮（星标、在访达中显示、加入比较区、永久删除）平时只露出点亮的，鼠标移上来才全部出来；删除键悬停时变红（`icon-button-danger-hover`）。
 - 波形收起时，正在播的那首底下有一条细进度线（`line-strong` 粗），从歌名左边起，点它跳到那个位置。
 - 波形画成一根根竖条：条宽 `waveform-bar` 2、条距 `waveform-bar-gap` 3，两头是圆的，最安静的地方留一个圆点。
   这是画出来的图形（像图标的线宽），不是版面间距，所以不按 4 像素网格。
@@ -540,12 +566,12 @@ components:
 | `shadow-cover` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 1px 3px rgba(24, 24, 27, 0.1)` | 封面 |
 | `shadow-raised` | `0 1px 2px rgba(24, 24, 27, 0.05), 0 4px 12px rgba(24, 24, 27, 0.06)` | 正在播放的那首、选中的比较卡 |
 | `shadow-floating` | `0 0 0 1px rgba(24, 24, 27, 0.05), 0 1px 2px rgba(24, 24, 27, 0.05), 0 12px 32px rgba(24, 24, 27, 0.1)` | 底部比较区 |
-| `shadow-overlay` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 12px 32px rgba(24, 24, 27, 0.22)` | 菜单、提示条 |
+| `shadow-overlay` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 12px 32px rgba(24, 24, 27, 0.22)` | 菜单、提示条、确认框 |
 
 ## Shapes
 
 圆润但不幼稚：能做成胶囊的（导航项、按钮、搜索框、标签）都是胶囊；块状的东西按大小配圆角，
-封面 6、菜单和比较卡 12、比较区 16。
+封面 6、菜单和比较卡 12、比较区和确认框 16。
 
 一首的圆角跟着封面走：封面圆角 6 + 封面到这一条上下边的距离 4 = 10，两个圆角同心，悬停、选中时底色的边和封面看着是一套。
 所以一首不单写圆角，样式里按这个式子算；改封面大小、行高或封面圆角，它自己跟着变。
@@ -566,6 +592,11 @@ components:
 生成样式文件时，每个零件的每一项都变成一个变量（如 `list-item-playing` 的字色是 `--list-item-playing-color`），
 零件样式按名字引用它们，所以这里改了零件的颜色、尺寸，界面跟着变。
 零件的样子以 `web/components.css` 为准（每个零件的各种状态用 `is-*` 类名区分，如 `is-hover`、`is-playing`）。
+
+- **确认框（`dialog`）**：永久删除这类找不回来的动作先弹它。整页盖一层半透明遮罩（`dialog-scrim`），中间一张 400 宽的白卡片：
+  宋体标题说清要做什么（「永久删除『晚风吹过的站台』？」），下面一句后果，右下「取消」和红色的确认（`button-danger`）。
+  打开时焦点在「取消」上，按回车不会误删；按 Esc 或点遮罩等于取消。
+- **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts
 
