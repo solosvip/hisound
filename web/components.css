@@ -127,7 +127,7 @@ button:disabled { cursor: default; }
   letter-spacing: var(--chip-letter-spacing); white-space: nowrap; transition: background-color var(--motion-state-change), color var(--motion-state-change); }
 .chip::after { content: ""; position: absolute; inset: calc(50% - var(--spacing-hit-target) / 2) 0; }
 .chip:hover:not(:disabled), .chip.is-hover { background: var(--chip-hover-background); color: var(--chip-hover-color); }
-.chip:disabled { cursor: progress; color: var(--color-on-surface-subtle); }
+.chip:disabled, .chip.is-disabled { cursor: progress; background: var(--chip-disabled-background); color: var(--chip-disabled-color); }
 
 .icon-button { position: relative; display: grid; place-items: center; width: var(--icon-button-size); height: var(--icon-button-size);
   border-radius: var(--icon-button-rounded); color: var(--icon-button-color);

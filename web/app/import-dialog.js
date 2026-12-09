@@ -65,7 +65,8 @@ function rowHtml(job) {
     <div class="import-item-detail" title="${esc(detail)}">${esc(detail)}</div></div>${status}`;
 }
 
-const DROP_TITLE = ['把音频文件拖到这里，或点击选择', '继续拖进来，或点击选择'];
+const DROP_FIRST = '把音频文件拖到这里，或点击选择', DROP_MORE = '继续拖进来，或点击选择';
+const COPY_NOTE = '加进去是复制一份，原文件不动';
 const QQ_HINT = '没认出来的歌：打开 QQ 音乐的「听歌识曲」，再点那一行的播放键让它听；认出来以后把歌名填上，就能加进曲库';
 
 /* 头：一行等宽小字、宋体大标题、右上角关框；身子：落点（整块能点、下面一条找新歌的来源）、QQ 音乐的提示、列表、出错条；
@@ -76,7 +77,7 @@ const cardHtml = () => `<header class="dialog-head"><div class="dialog-eyebrow">
   <div class="import-body">
     <div class="import-drop-zone">
       <button class="import-drop-main" data-act="pick"><span class="import-drop-icon">${icon('upload')}</span>
-        <span class="import-drop-title">${DROP_TITLE[0]}</span>
+        <span class="import-drop-title">${DROP_FIRST}</span>
         <span class="import-drop-hint">支持 ${AUDIO.slice(0, 6).join(' / ')} 等 · 单个最多 1 GB</span></button>
       <div class="import-sources">${icon('finder')}<span>从这里找新歌</span><button class="chip" data-act="jianying">剪映缓存</button></div>
     </div>
@@ -84,8 +85,8 @@ const cardHtml = () => `<header class="dialog-head"><div class="dialog-eyebrow">
     <div class="import-list" hidden></div>
     <div class="error-message" role="alert" hidden><span></span></div>
   </div>
-  <footer class="dialog-actions"><span class="import-note">加进去是复制一份，原文件不动</span>
-    <button class="button-ghost" data-act="clear" hidden>清空列表</button><span class="import-progress" aria-live="polite"></span>
+  <footer class="dialog-actions"><button class="button-ghost" data-act="clear" hidden>清空列表</button>
+    <span class="import-progress" aria-live="polite"></span>
     <button class="button-primary" data-act="add" disabled>加进曲库</button></footer>
   <input type="file" multiple accept="audio/*,${AUDIO.map((a) => `.${a}`).join(',')}" hidden>`;
 
@@ -160,12 +161,11 @@ export function openImport({ added, volume }) {
     });
     const some = all.length > 0;
     $('.import-drop-zone', card).classList.toggle('is-compact', some);   // 有歌以后落点收成一条，把地方让给列表
-    $('.import-drop-title', card).textContent = DROP_TITLE[+some];
+    $('.import-drop-title', card).textContent = some ? DROP_MORE : DROP_FIRST;
     $('.import-hint', card).hidden = !all.some((j) => j.state === 'unknown');
-    $('.import-note', card).hidden = some;
     list.hidden = !some;
     $('[data-act="clear"]', card).hidden = !some;
-    $('.import-progress', card).textContent = progressText(all, note);
+    $('.import-progress', card).textContent = progressText(all, note) || (some ? '' : COPY_NOTE);   // 脚上只说一句
     const n = chosen().length;
     if (!busy) addButton.textContent = n ? `加进曲库（${n} 首）` : '加进曲库';
     addButton.disabled = busy || !n;
@@ -217,14 +217,17 @@ export function openImport({ added, volume }) {
   }
 
   async function findJianying(button) {
-    if (busy || button.disabled) return;
+    if (busy) return;
     button.disabled = true;
+    note = '正在剪映缓存里找新歌…';                          // 要把缓存里每个文件都比一遍，可能要等几秒
     showError('');
+    paint();
     try {
       const res = await importFromJianying();
       showJobs(res.jobs);
       note = res.found ? '' : '剪映缓存里没有曲库还没有的歌';
     } catch (e) {
+      note = '';
       showError(e.message);
     }
     button.disabled = false;

@@ -459,6 +459,14 @@
   --import-drop-icon-color: var(--color-inverse-on-surface);
   --import-drop-icon-rounded: var(--rounded-lg);
   --import-drop-icon-size: 48px;
+  --import-drop-glyph-size: 24px;
+  --import-drop-compact-background: var(--color-surface-container);
+  --import-drop-compact-color: var(--color-on-surface);
+  --import-drop-compact-font: var(--font-title-md);
+  --import-drop-compact-letter-spacing: var(--letter-spacing-title-md);
+  --import-drop-compact-height: 64px;
+  --import-drop-compact-icon-rounded: var(--rounded-md);
+  --import-drop-compact-icon-size: var(--spacing-control-height);
   --import-sources-background: var(--color-surface-container);
   --import-sources-color: var(--color-on-surface-subtle);
   --import-sources-font: var(--font-body-md);
@@ -477,6 +485,12 @@
   --chip-height: var(--spacing-control-height);
   --chip-hover-background: var(--color-surface-container-high);
   --chip-hover-color: var(--color-on-surface);
+  --chip-disabled-background: var(--color-surface-container-low);
+  --chip-disabled-color: var(--color-on-surface-subtle);
+  --import-progress-background: var(--color-surface-container);
+  --import-progress-color: var(--color-on-surface-subtle);
+  --import-progress-font: var(--font-body-sm);
+  --import-progress-letter-spacing: var(--letter-spacing-body-sm);
   --import-list-height: 448px;
   --import-item-background: var(--color-surface-container);
   --import-item-color: var(--color-on-surface);

@@ -48,7 +48,7 @@
 .dialog-eyebrow { grid-column: 1 / -1; font: var(--dialog-eyebrow-font); letter-spacing: var(--dialog-eyebrow-letter-spacing);
   color: var(--dialog-eyebrow-color); }
 .dialog-head .dialog-title { font: var(--dialog-head-font); letter-spacing: var(--dialog-head-letter-spacing); color: var(--dialog-head-color); }
-.dialog-head .icon-button { margin-right: calc((var(--spacing-icon-md) - var(--icon-button-size)) / 2); }   /* ✕ 的笔画和下面的内容右边齐 */
+.dialog-head .icon-button { margin-right: calc((var(--spacing-icon-sm) - var(--icon-button-size)) / 2); }   /* ✕（12 的小图标）的边和下面的内容右边齐 */
 
 /* ===== 添加音乐框：头、身子、脚三段。身子里一块白底浅灰虚线的落点（整块能点），下面一条找新歌的来源；
    有歌以后落点收成一条，下面一首一行（64 高），行多了这一块自己滚 ===== */
@@ -58,12 +58,12 @@
   background: var(--import-drop-zone-background); color: var(--import-drop-zone-color); font: var(--import-drop-zone-font); }
 .import-drop-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-xs);
   height: var(--import-drop-zone-height); transition: background-color var(--motion-state-change); }
-.import-drop-main:hover { background: var(--import-drop-zone-hover-background); }
+.import-drop-main:hover:not(:disabled), .import-drop-main.is-hover { background: var(--import-drop-zone-hover-background); }
 .import-drop-main:focus-visible { outline-offset: calc(var(--spacing-line-strong) * -2); border-radius: var(--import-drop-zone-rounded); }
 .import-drop-icon { display: grid; place-items: center; width: var(--import-drop-icon-size); height: var(--import-drop-icon-size);
   margin-bottom: var(--spacing-md); border-radius: var(--import-drop-icon-rounded);
   background: var(--import-drop-icon-background); color: var(--import-drop-icon-color); box-shadow: var(--shadow-cover); }
-.import-drop-icon .icon { width: var(--spacing-xl); height: var(--spacing-xl); }
+.import-drop-icon .icon { width: var(--import-drop-glyph-size); height: var(--import-drop-glyph-size); }
 .import-drop-title { font: var(--import-drop-title-font); letter-spacing: var(--import-drop-title-letter-spacing); color: var(--import-drop-title-color); }
 .import-drop-hint { font: var(--import-drop-hint-font); letter-spacing: var(--import-drop-hint-letter-spacing); color: var(--import-drop-hint-color); }
 .import-sources { display: flex; align-items: center; gap: var(--spacing-sm); height: var(--import-sources-height); padding: 0 var(--spacing-lg);
@@ -73,11 +73,12 @@
 /* 有歌以后：一条 64 高，左边小一号的黑方块和一句话，右边是来源 */
 .import-drop-zone.is-compact { grid-template-columns: minmax(0, 1fr) auto; }
 .import-drop-zone.is-compact .import-drop-main { flex-direction: row; justify-content: flex-start; gap: var(--spacing-md);
-  height: var(--import-item-height); padding: 0 var(--spacing-lg); }
-.import-drop-zone.is-compact .import-drop-icon { width: var(--spacing-control-height); height: var(--spacing-control-height); margin: 0;
-  border-radius: var(--rounded-md); }
-.import-drop-zone.is-compact .import-drop-icon .icon { width: var(--spacing-icon-md); height: var(--spacing-icon-md); }
-.import-drop-zone.is-compact .import-drop-title { font: var(--import-item-font); letter-spacing: var(--import-item-letter-spacing); }
+  height: var(--import-drop-compact-height); padding: 0 var(--spacing-lg); }
+.import-drop-zone.is-compact .import-drop-icon { width: var(--import-drop-compact-icon-size); height: var(--import-drop-compact-icon-size); margin: 0;
+  border-radius: var(--import-drop-compact-icon-rounded); }
+.import-drop-zone.is-compact .import-drop-icon .icon { width: var(--spacing-icon-md); height: var(--spacing-icon-md); }   /* 回到图标本来的大小 */
+.import-drop-zone.is-compact .import-drop-title { font: var(--import-drop-compact-font); letter-spacing: var(--import-drop-compact-letter-spacing);
+  color: var(--import-drop-compact-color); }
 .import-drop-zone.is-compact .import-drop-hint { display: none; }
 .import-drop-zone.is-compact .import-sources { height: auto; border-top: 0; border-left: 1px solid var(--color-outline); }
 .import-hint { flex: none; display: flex; align-items: center; gap: var(--spacing-sm); margin-top: var(--spacing-lg);
@@ -110,8 +111,8 @@
 .import-dialog .dialog-actions { flex: none; align-items: center; gap: var(--spacing-md); margin: 0; padding: var(--spacing-lg) var(--spacing-xl);
   border-top: 1px solid var(--color-outline); }
 .import-dialog .dialog-actions .button-ghost { margin-left: calc(var(--spacing-md) * -1); }   /* 字和上面的落点左边齐，悬停的底色往外伸 */
-.import-note, .import-progress { font: var(--import-item-status-font); color: var(--import-item-status-color); white-space: nowrap; }
-.import-progress { font-variant-numeric: tabular-nums; }
+.import-progress { font: var(--import-progress-font); letter-spacing: var(--import-progress-letter-spacing); color: var(--import-progress-color);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
 .import-dialog .button-primary { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .import-item.is-working .cover > * { animation: none; } }
 

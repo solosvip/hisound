@@ -1,4 +1,4 @@
-/* 添加音乐（工单-019、020，规格-03）：顶栏「添加音乐」、从访达把音频文件拖进窗口、从剪映缓存找新歌，认好后勾上的加进曲库。
+/* 添加音乐（工单-019、020，规格-03）：顶栏「添加音乐」、从访达把音频文件拖进窗口、点「剪映缓存」找新歌，认好后勾上的加进曲库。
    用假曲库起服务，认歌用查表的假识别（不联网），在无头 Chrome 里打开真页面操作，读页面上显示的东西，也问服务曲库里有了什么。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -124,7 +124,7 @@ describe('新页面：添加音乐', { skip }, () => {
     await close();
   });
 
-  test('从剪映缓存找新歌：列出曲库还没有的；取消勾选就不加；加过的再找就说没有新歌', async () => {
+  test('点「剪映缓存」找新歌：列出曲库还没有的；取消勾选就不加；加过的再找就说没有新歌', async () => {
     await openImport();
     await page.click(`${DIALOG} [data-act="clear"]`);
     await page.waitFor(`!document.querySelector('${DIALOG} .import-drop-zone').classList.contains('is-compact')`, '清空后回到大块的落点');
@@ -141,6 +141,7 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.click(`${DIALOG} [data-act="clear"]`);
     await page.click(`${DIALOG} [data-act="jianying"]`);
     await page.waitFor(`${text(`${DIALOG} .import-progress`)} === '剪映缓存里没有曲库还没有的歌'`, '说没有新歌');
+    assert.doesNotMatch(await page.run(text(`${DIALOG} .dialog-actions`)), /原文件不动/, '脚上只说一句，不和「原文件不动」挤在一起');
     await close();
   });
 });
