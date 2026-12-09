@@ -2,27 +2,29 @@
 
 给剪视频的人用的本机音乐库工具：把整理好的音乐摆成一排，鼠标移上去就从头试听，挑中了在访达里显示，拖进剪映或剪辑软件。
 
-> **状态：早期原型。** 网页界面正在重做（列表视图、情绪分类、比较区），下面「现在能做什么」只写已经能用的部分。
+> **状态：早期原型。** 网页界面已经按设计规范重做好（列表、情绪、比较区）；音效库、添加新歌还没做。下面「现在能做什么」只写已经能用的部分。
 
 A local music-library browser for video editors: hover a track to audition it from the start, reveal the file in Finder, drag it into your editor. Early prototype, macOS only. See [English summary](#english) below.
 
 ## 现在能做什么
 
-- 浏览曲库：封面、歌名、歌手、时长、入库时间，支持搜索和排序
-- 鼠标悬停自动从头试听，离开即停（可关、可调音量）
-- 星标：加了星标的歌排在最前面，记录保存在本机
-- 在访达中显示：一键定位到音频文件，再拖到想用的地方
+- 浏览曲库：一行一首，序号、封面、歌名、歌手、时长和波形；按最近入库、歌名、歌手、时长排序；搜歌名和歌手（`/` 或 ⌘F）
+- 鼠标悬停自动从头试听，离开即停（可关、可调音量）；点波形跳到那里接着听
+- 星标：加了星标的歌在每个列表里都排在最前面，记录保存在本机
+- 最近添加：只看入库 30 天以内的歌
+- 情绪：自己新建、改名、删除情绪，把歌拖到情绪上归类，点一个情绪只看这一类
+- 比较区：把最多 6 首候选拖进底部的比较区，按 1～6 切到第几首，接着同一个时间位置播放，比同一段哪首更合适
+- 多选：按住 ⌘ 点选几首、按住 ⇧ 点选一段；在选中的歌上点右键，一起加星标、放进情绪、加入比较区或在访达中显示
+- 拖出去用：把一首直接拖到剪映、访达或桌面；也可以在访达中显示，定位到音频文件
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
-- 永久删除：确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
-
-「添加新歌自动识别」在界面里目前只是演示，不会改动你的曲库。
+- 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
 
 ## 计划中
 
-- 列表视图：一行一首，完整歌名、波形、常驻按钮、多选
-- 情绪：自己新建、删除情绪，把歌拖进去分类
-- 比较区：把几首候选拖进去，在同一个时间位置来回切换着听
-- 换封面、Swift 原生外壳（拖出真实文件）、添加新歌时自动识别
+- 音效库（左上角已经能切到「音效」，页面还空着）
+- 添加新歌时自动识别
+- 换封面、改歌曲详情
+- Swift 原生外壳（不用开浏览器，拖出去的是原文件而不是副本）
 
 ## 快速开始
 
@@ -38,7 +40,7 @@ python3 -I server/server.py /path/to/your/library
 
 左上角可以切「音乐｜音效」（音效库还没做）。把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome。
 
-星标、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除，hiSound 不改曲库里的任何文件。
+星标、情绪、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除，hiSound 不改曲库里的任何文件。
 
 ### 封面池（可选）
 
@@ -122,15 +124,17 @@ python3 scripts/ask/ask.py wait <页名>   # 等维护者点「交给 AI」，�
 hiSound serves a folder of tracks (one sub-folder per track: audio file, cover image, and a `歌曲详情.json` metadata file) through a tiny local web server and a single-page UI.
 
 - Hover a track to audition it from the beginning; leave to stop.
-- Star tracks (starred ones sort first), search, sort, reveal the file in Finder.
+- Star tracks (starred ones sort first in every list), search, sort, see what was added in the last 30 days.
+- Make your own moods and drag tracks onto them; put up to 6 candidates in the compare area and switch between them at the same position.
+- Drag a track straight into your editor or Finder, or reveal the file in Finder.
 - Waveforms are generated with ffmpeg and cached locally.
-- Read-only toward your library. The server only listens on `127.0.0.1`.
+- Your library is never changed, except by a permanent delete you confirm. The server only listens on `127.0.0.1`.
 
 ```bash
 python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
 ```
 
-Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: list view, user-defined moods you drag tracks into, a compare area, a native Swift shell, automatic identification of new tracks.
+Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: a sound-effects library, automatic identification of new tracks, editing covers and metadata, a native Swift shell.
 
 ## 协议 / License
 
