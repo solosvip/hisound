@@ -271,6 +271,8 @@ async function connect(chrome, profile, width, height) {
       await patient(loaded, `打开 ${url}`);
     },
     reload: () => page.goto(page.url),
+    /** 以后每次打开页面，先在页面里跑这段脚本（比页面自己的脚本都早）。Mac App 就是这样往页面里放东西的，测试用它假装在 App 里。 */
+    beforeLoad: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }),
     click: (selector) => page.run(`document.querySelector(${JSON.stringify(selector)}).click()`),
     /** 往输入框里填字，和人打字一样触发 input 事件。 */
     type: (selector, text) => page.run(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus();
