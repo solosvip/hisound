@@ -86,8 +86,10 @@ class CoverPool:
         if not self.folder:
             return None
         ready = self._ready(song_id)
-        if ready or not assign:
+        if ready:
             return ready                                          # 分好的直接给，不和正在分新图的排队
+        if not assign:
+            return self._ready(song_id) if self._ensure_loaded() else None
         with self._lock:
             records = self._load()
             if records is None:
@@ -104,12 +106,7 @@ class CoverPool:
             return self._assign(song_id)
 
     def can_cover(self, song_id: str) -> bool:
-        if not self.folder:
-            return False
-        if self._records is None and not self._broken:
-            with self._lock:                                      # 只有第一次要读记录时才排队；列表接口一次问几百首，不能每首都等
-                self._load()
-        if self._broken:
+        if not self.folder or not self._ensure_loaded():
             return False
         return self._ready(song_id) is not None or bool(self._images())
 
@@ -133,6 +130,13 @@ class CoverPool:
             self._save()
             if not any(r['image'] == rec['image'] for r in records.values()):
                 self._copy_path(rec['image']).unlink(missing_ok=True)
+
+    def _ensure_loaded(self) -> bool:
+        """分配记录读进来了没有：只有第一次读时排队（列表接口一次问几百首，不能每首都等）。记录坏了返回 False。"""
+        if self._records is None and not self._broken:
+            with self._lock:
+                self._load()
+        return not self._broken
 
     def _ready(self, song_id: str) -> Path | None:
         """已经分好、副本也在：直接给。只读，不用锁。"""
