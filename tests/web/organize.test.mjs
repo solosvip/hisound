@@ -110,8 +110,8 @@ describe('新页面：整理歌', { skip }, () => {
     assert.equal(await page.run(`document.querySelector('.nav-item-input input').value`), '治愈', '输入框里是原来的名字');
     await page.type('.nav-item-input input', '安静');
     await page.key('Enter');
-    await page.waitFor(`${text('h1')} === '安静'`, '标题跟着改名');
-    assert.equal(await page.run(text(`${MOOD} .nav-item-label`)), '安静');
+    await page.waitFor(`${text(`${MOOD} .nav-item-label`)} === '安静'`, '输入框收起、左边是新名字');   // 先改标题，输入框随后才收起
+    assert.equal(await page.run(text('h1')), '安静', '标题跟着改名');
     assert.equal(await page.run(text(`${rowOf(id('晚风'))} .mood-tag`)), '安静');
   });
 

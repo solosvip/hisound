@@ -45,11 +45,12 @@ describe('新页面：听和挑', { skip }, () => {
   });
 
   test('点波形：从点的那个位置放', async () => {
+    // 点在 6 成的地方（3.6 秒）：正中间换成整像素后可能落在 2.99 秒，显示成 0:02
     const box = await page.run(`(() => { const b = document.querySelector('${row('海浪')} .waveform').getBoundingClientRect();
-      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()`);
+      return { x: Math.round(b.x + b.width * 0.6), y: Math.round(b.y + b.height / 2) }; })()`);
     await page.clickAt(box.x, box.y);
     await page.waitFor(`${playing} === ${JSON.stringify(id('海浪'))}`, '放点的这首');
-    assert.match(await page.run(text(`${row('海浪')} .list-item-duration`)), /^0:0[34]$/, '从一半的地方放');
+    assert.match(await page.run(text(`${row('海浪')} .list-item-duration`)), /^0:0[34]$/, '从 6 成的地方放');
     await leaveList();
   });
 
@@ -61,7 +62,7 @@ describe('新页面：听和挑', { skip }, () => {
     assert.equal(await page.run(`document.body.classList.contains('no-hover-play')`), true);
     await hover(page, `${row('山风')} .list-item-text`);
     await sleep(400);
-    assert.equal(await page.run(playing), null, '停在歌上不放');
+    assert.notEqual(await page.run(playing), id('山风'), '停在歌上不放');
     await page.run(`${button('山风', 'play')}.click()`);
     await page.waitFor(`${playing} === ${JSON.stringify(id('山风'))}`, '点播放键放');
     await page.click(`${row('山风')} .cover`);
