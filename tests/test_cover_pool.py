@@ -45,15 +45,30 @@ class CoverPoolTest(unittest.TestCase):
     def test_without_folder_gives_nothing_and_writes_nothing(self):
         self.add('a.png', 0)
         p = CoverPool(None, self.store)
-        self.assertFalse(p.active)
         self.assertIsNone(p.cover_for('甲'))
+        self.assertFalse(p.can_cover('甲'))
+        p.warm(['甲'])
         self.assertFalse(self.store.exists())
 
     def test_empty_or_missing_folder_gives_nothing(self):
         self.folder.mkdir()
         (self.folder / 'desktop.ini').write_text('[.ShellClassInfo]')
-        self.assertIsNone(self.pool().cover_for('甲'))
-        self.assertIsNone(CoverPool(self.tmp / '没有这个文件夹', self.store).cover_for('甲'))
+        missing = CoverPool(self.tmp / '没有这个文件夹', self.store)
+        for p in (self.pool(), missing):
+            self.assertFalse(p.can_cover('甲'), '给不出图就要说没有，界面才会画占位图而不是空白格')
+            self.assertIsNone(p.cover_for('甲'))
+
+    def test_can_cover_tells_without_assigning(self):
+        self.add('a.png', 0)
+        p = self.pool()
+        self.assertTrue(p.can_cover('甲'))
+        self.assertFalse(self.store.exists(), '只是问一句，不该现分')
+        jia = p.cover_for('甲')
+        shutil.rmtree(self.folder)
+        p = self.pool(1)
+        self.assertTrue(p.can_cover('甲'), '分好的副本还在，文件夹没了也照样有封面')
+        self.assertEqual(p.cover_for('甲'), jia)
+        self.assertFalse(p.can_cover('乙'), '没分过的歌，文件夹没了就给不出')
 
     def test_assigns_a_jpeg_copy_and_keeps_it_after_restart(self):
         for i in range(3):
@@ -120,7 +135,9 @@ class CoverPoolTest(unittest.TestCase):
         record = self.store / 'assigned.json'
         record.write_text('{坏了', encoding='utf-8')
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertIsNone(self.pool().cover_for('甲'), '记录读不出来不能当成空的：那样每首歌都会重新分')
+            p = self.pool()
+            self.assertIsNone(p.cover_for('甲'), '记录读不出来不能当成空的：那样每首歌都会重新分')
+            self.assertFalse(p.can_cover('甲'))
         self.assertEqual(record.read_text(encoding='utf-8'), '{坏了')
 
     def test_lost_copy_is_redone_from_the_same_picture(self):

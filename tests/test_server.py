@@ -231,8 +231,27 @@ class CoverPoolServerTest(RunningServer):
         code, h, _ = self.call('GET', '/thumb/甲')
         self.assertEqual(code, 200)
         self.assertIn('no-cache', h['Cache-Control'], '封面会换（比如开了封面池），浏览器每次都要问一句')
-        code, _, body = self.call('GET', '/thumb/甲', headers={'If-None-Match': h['ETag']})
+        code, h304, body = self.call('GET', '/thumb/甲', headers={'If-None-Match': h['ETag']})
         self.assertEqual((code, body), (304, b''))
+        self.assertNotIn('Content-Length', h304, 'HTTP 规定 304 不能写「长度 0」')
+
+
+class EmptyCoverPoolServerTest(RunningServer):
+    """设了封面池、但池里一张图都没有：和没设一样，没有自带封面的歌要标成没有封面，界面才画占位图而不是空白格。"""
+
+    @classmethod
+    def prepare(cls):
+        pool = cls.tmp / '空的封面池'
+        pool.mkdir()
+        (pool / 'desktop.ini').write_text('[.ShellClassInfo]')
+        (cls.tmp / 'data').mkdir()
+        (cls.tmp / 'data' / 'settings.json').write_text(json.dumps({'coverPool': str(pool)}), encoding='utf-8')
+
+    def test_falls_back_to_own_covers(self):
+        songs = {s['id']: s for s in json.loads(self.call('GET', '/api/songs')[2])['songs']}
+        self.assertEqual((songs['甲']['hasCover'], songs['乙']['hasCover']), (True, False))
+        code, _, data = self.call('GET', '/cover/甲')
+        self.assertEqual((code, data), (200, (self.lib / '甲' / '封面.jpg').read_bytes()))
 
 
 class NoLibraryTest(unittest.TestCase):                             # 不能也叫 StartupTest：同名的类会把上面那个盖掉，上面的测试就不跑了

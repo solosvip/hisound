@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent                      # 仓库根目录
-sys.path.insert(0, str(ROOT / 'server'))                            # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
+sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
@@ -87,13 +87,14 @@ def load_settings():
     """本机设置：读不出来就当没设，并在服务日志里说一声（界面会照旧显示歌曲自带的封面）。"""
     try:
         s = json.loads(SETTINGS.read_text(encoding='utf-8'))
-        assert isinstance(s, dict)
-        return s
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, AssertionError):
+    except (OSError, ValueError):
+        s = None
+    if not isinstance(s, dict):
         print(f'本机设置 {SETTINGS} 读不出来（要是 JSON 对象），先按没设处理', file=sys.stderr)
         return {}
+    return s
 
 
 _pool_dir = load_settings().get('coverPool')
@@ -106,9 +107,8 @@ def cover_of(song):
 
 
 def warm_covers():
-    """服务启动后在后台把每首歌的封面先分好，用户翻到时不用等。"""
-    if POOL.active:
-        POOL.warm(list(songs_cached()))
+    """服务启动后在后台把每首歌的封面先分好，用户翻到时不用等（没设封面池就什么也不做）。"""
+    POOL.warm(list(songs_cached()))
 
 
 def load_state():
@@ -212,7 +212,8 @@ class Handler(BaseHTTPRequestHandler):
         self._replied = True
         self.send_response(code)
         self.send_header('Content-Type', ctype)
-        self.send_header('Content-Length', str(len(body)))
+        if code != 304:                                             # 304 不带内容，也不许写「长度 0」
+            self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', cache)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
@@ -258,7 +259,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/songs':
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
-            public = [{k: v for k, v in s.items() if not k.startswith('_')} | {'hasCover': s['hasCover'] or POOL.active} for s in songs.values()]
+            public = [{k: v for k, v in s.items() if not k.startswith('_')} | {'hasCover': s['hasCover'] or POOL.can_cover(s['id'])}
+                      for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
                                     'stars': load_state()['stars']})
         if path.startswith('/api/peaks/'):
@@ -383,8 +385,6 @@ def main():
     srv.daemon_threads = True
     threading.Thread(target=warm_covers, daemon=True).start()
     threading.Thread(target=warm_peaks, daemon=True).start()
-    if POOL.active and not POOL.folder.is_dir():
-        print(f'封面池的文件夹找不到：{POOL.folder}（已分好的封面照常显示，没分的先用歌曲自带的封面）', file=sys.stderr, flush=True)
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:
         srv.serve_forever()
