@@ -64,6 +64,14 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.waitFor(`!${open}`, '点 ✕ 框关上');
   });
 
+  test('框里按 Tab 转一圈：从最后一个能点的（剪映缓存）再按 Tab 回到右上角的 ✕，不卡在藏起来的选文件框上', async () => {
+    await openImport();
+    await page.run(`document.querySelector('${DIALOG} [data-act="jianying"]').focus()`);
+    await page.key('Tab');
+    assert.equal(await page.run(`document.activeElement.dataset.act`), 'close');
+    await close();
+  });
+
   test('拖文件进窗口才盖上「松手添加到曲库」；从页面里拖字、拖歌不盖', async () => {
     const shown = `document.querySelector('.import-drop').classList.contains('is-shown')`;
     await page.run(drag('dragenter', [], '晚风'));

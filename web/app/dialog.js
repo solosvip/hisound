@@ -4,7 +4,7 @@
 import { $$, esc, token } from './dom.js';
 
 let closeOpen = null;
-const FOCUSABLE = 'button:not([disabled]):not([hidden]), input:not([disabled]), [tabindex="0"]';
+const FOCUSABLE = 'button:not([disabled]):not([hidden]), input:not([disabled]):not([hidden]), [tabindex="0"]';   // 藏起来的选文件框不算，不然 Tab 转不回第一个
 
 /** 打开一个框。html 是卡片里面的内容，cls 给卡片加的类名，role、labelledby、describedby 照无障碍写法填。
     回 { card, scrim, close }：scrim 是框后面那层遮罩；close(answer) 关上框，再调 onClose(answer)；按 Esc、点遮罩等于 close(false)，holds() 回 true 时（比如正在保存）不关。
