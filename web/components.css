@@ -25,6 +25,19 @@ button:disabled { cursor: default; }
   background: var(--brand-logo-background); color: var(--brand-logo-color); }
 .brand-logo svg { width: var(--spacing-icon-md); height: var(--spacing-icon-md); fill: currentColor; }
 
+/* 两格切换（音乐｜音效）：浅灰的槽里一块浮起来的白底，切换时滑过去。几格就设 --segmented-count，选中第几格（从 0 数）设 --segmented-index */
+.segmented { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--segmented-height);
+  padding: var(--segmented-padding); border-radius: var(--segmented-rounded); background: var(--segmented-background); }
+.segmented::before { content: ""; position: absolute; top: var(--segmented-padding); bottom: var(--segmented-padding); left: var(--segmented-padding);
+  width: calc((100% - var(--segmented-padding) * 2) / var(--segmented-count, 2)); border-radius: var(--segmented-rounded);
+  background: var(--segmented-active-background); box-shadow: var(--shadow-control);
+  transform: translateX(calc(100% * var(--segmented-index, 0))); transition: transform var(--motion-surface-enter); }
+.segmented-item { position: relative; display: flex; align-items: center; justify-content: center; border-radius: var(--segmented-rounded);
+  font: var(--segmented-font); letter-spacing: var(--segmented-letter-spacing); color: var(--segmented-color); transition: color var(--motion-state-change); }
+.segmented-item:hover, .segmented-item.is-hover { color: var(--segmented-hover-color); }
+.segmented-item.is-active { color: var(--segmented-active-color); cursor: default; }
+.segmented-item::after { content: ""; position: absolute; inset: calc(50% - var(--spacing-hit-target) / 2) 0; } /* 点击范围补到 44 高 */
+
 .search-field { position: relative; display: flex; align-items: center; height: var(--search-field-height); border-radius: var(--search-field-rounded);
   background: var(--search-field-background); color: var(--search-field-color); box-shadow: inset 0 0 0 1px var(--color-outline-strong);
   transition: box-shadow var(--motion-state-change); }

@@ -4,13 +4,14 @@
 用法：python3 scripts/check.py [--base <git 提交号>]
   --base  对比的基准提交（PR 的目标分支）。给了：行数按「改前 → 改后」比（超过 500 行的只许变短），
           行宽只查这次加进来的行；没给：只查行数硬线（任何源码文件不超过 900 行），行宽跳过。
-检查项：① 文件行数 ② 行宽 ③ 文档登记 ④ 规则文件 ⑤ 锁约定自洽 ⑥ 本项目自己的检查 ⑦ 自动测试（tests/ 下的 unittest）
+检查项：① 文件行数 ② 行宽 ③ 文档登记 ④ 规则文件 ⑤ 锁约定自洽 ⑥ 本项目自己的检查（含页面测试）⑦ 自动测试（tests/ 下的 unittest）
 规则的数字和文档地图在 scripts/guard/guard.json；规则本身在 scripts/guard/ 下各个文件里，这里只负责跑和报。
 """
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -37,9 +38,13 @@ PROJECT_CHECKS = [
     ('令牌文件和 DESIGN.md 一致', [sys.executable, 'scripts/design/build_tokens.py', '--check']),
     ('样式里没有写死的颜色和尺寸', [sys.executable, 'scripts/design/check_style.py']),
     ('DESIGN.md 格式和对比度（官方工具）', [sys.executable, 'scripts/design/lint_design.py']),
+    # 新页面：列表的算法直接调；整页用无头 Chrome 打开真页面来测（规格-01）。Node 自带的测试工具，不装第三方包
+    # 每条测试最多 60 秒；测完有东西没关也强制退出，不让整个检查卡住
+    ('页面测试（Node 和无头 Chrome）', ['node', '--test', '--test-reporter=spec', '--test-timeout=60000', '--test-force-exit', 'tests/web/*.test.mjs']),
 ]
 
 SHOWN = 20          # 每项最多列出多少条问题，免得刷屏
+COMMAND_SECONDS = 600  # 本项目的检查命令最多跑多久；卡住了就停下，把已经输出的东西列出来
 OUTPUT_TAIL = 60    # 命令失败时，保留最后多少行输出（要看得到是哪条测试、为什么）
 
 
@@ -97,20 +102,26 @@ def check_lock_contract():
 
 def run_command(name, command):
     try:
-        result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=COMMAND_SECONDS)
     except OSError as error:
         return [f'{name}：命令没法运行（{error}）'], []
+    except subprocess.TimeoutExpired as stuck:
+        lines = (stuck.output or b'').decode('utf-8', 'replace').strip().splitlines()[-OUTPUT_TAIL:]
+        return [f'{name} 跑了 {COMMAND_SECONDS} 秒还没完，停下了。卡住前的输出：\n        ' + '\n        '.join(lines)], []
+    lines = result.stdout.decode('utf-8', 'replace').strip().splitlines()
     if result.returncode == 0:
-        return [], []
-    tail = result.stdout.decode('utf-8', 'replace').strip().splitlines()[-OUTPUT_TAIL:]
-    return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(tail)], []
+        # node --test 最后几行是「ℹ tests 23」「ℹ pass 23」「ℹ skipped 0」：通过时也列出来，看得出测试真的跑了、没有整批跳过
+        counts = [line[2:] for line in lines if re.match(r'ℹ (tests|pass|skipped|todo) \d+$', line)]
+        return [], [f'{name}：' + '，'.join(counts)] if counts else []
+    return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(lines[-OUTPUT_TAIL:])], []
 
 
 def check_project_commands():
     errors, notes = [], []
     for name, command in PROJECT_CHECKS:
-        found, _ = run_command(name, command)
+        found, said = run_command(name, command)
         errors += found
+        notes += said
     if not PROJECT_CHECKS:
         notes.append('没有（tests/ 下的 unittest 在「测试」一项里跑；有别的测试命令再加进 scripts/check.py 的 PROJECT_CHECKS）')
     return errors, notes
