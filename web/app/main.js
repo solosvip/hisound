@@ -189,11 +189,7 @@ async function star(ids, on) {
   } catch (e) {
     return toast(e.message, { error: true });
   }
-  if (S.view.type === 'star') paintList();
-  else {
-    ids.forEach((id) => list.paintButton(id, 'star', on));
-    paintFrame();
-  }
+  paintList();                                               // 加了星标的排在最前面，点了就重排（工单-014）
 }
 
 function revealSongs(ids) {

@@ -31,11 +31,13 @@ export function inView(song, view, stars = {}, now = new Date()) {
 }
 
 /** 要显示的歌：按视图和搜索词筛，按排序排；每首带上序号 index（在这个列表里从 1 数起，换视图、搜索都重新数）。
+    加了星标的排在最前面，星标的、其余的各自按选的排序排（维护者 12-09 定：星标的常用，不用往下翻找，工单-014）。
     返回的是新对象，不改动传进来的歌。 */
 export function visibleSongs(songs, { view = { type: 'all' }, query = '', sort = 'date', stars = {}, now = new Date() } = {}) {
   const compare = (SORTS[sort] || SORTS.date).compare;
+  const starredFirst = (a, b) => (b.id in stars) - (a.id in stars);
   return songs.filter((s) => inView(s, view, stars, now) && matches(s, query))
-    .sort(compare)
+    .sort((a, b) => starredFirst(a, b) || compare(a, b))
     .map((s, i) => ({ ...s, index: i + 1 }));
 }
 

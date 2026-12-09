@@ -72,6 +72,23 @@ describe('新页面：整理歌', { skip }, () => {
     await page.click('[data-view="all"]');
   });
 
+  test('加了星标的排到最前面，换排序也在最前；取消星标回到原来的位置', async () => {
+    const starButton = `document.querySelector('${rowOf(id('Alpha'))} [data-act="star"]')`;
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha']);
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`${starButton}.classList.contains('is-on')`, '星星亮了');
+    assert.deepEqual(await page.run(titles), ['Alpha', '晚风', 'Neon Drift', '雾中灯塔'], '点了马上排到最前面');
+    assert.equal(await page.run(text(`${rowOf(id('Alpha'))} .list-item-index`)), '1', '序号跟着从上往下数');
+    await page.click('[data-act="sort"]');
+    await page.click('[data-sort="dur"]');
+    assert.deepEqual(await page.run(titles), ['Alpha', '雾中灯塔', '晚风', 'Neon Drift'], '按时长排，星标的还在最前，其余的按时长');
+    await page.click('[data-act="sort"]');
+    await page.click('[data-sort="date"]');
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`!${starButton}.classList.contains('is-on')`, '星星灭了');
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '取消星标回到原来的位置');
+  });
+
   test('新建情绪：没有情绪时有说明；点 + 出输入框，按 Esc 放弃不会建，回车才建好', async () => {
     assert.match(await page.run(text('.app-sidebar-hint')), /新建一个情绪/);
     await page.click('[data-act="new-mood"]');
