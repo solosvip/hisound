@@ -3,6 +3,8 @@
 import json
 import shutil
 import unittest
+from pathlib import Path
+from urllib.parse import quote
 
 from tests.test_server import RunningServer
 from tests.test_sfx_library import make_wav
@@ -81,6 +83,14 @@ class SfxServerTest(RunningServer):
     def test_an_effect_that_is_not_there_is_called_an_effect(self):
         code, _, data = self.call('POST', '/api/star', {'ids': ['fx-0000000000000000'], 'on': True}, {'Origin': self.origin})
         self.assertEqual((code, json.loads(data)['error']), (404, '音效库里没有这个音效'))
+
+    def test_the_app_can_ask_where_the_original_files_are(self):
+        """Mac App 把歌、音效拖出窗口时拖的是曲库里的原文件（规格-05）：给编号，回完整路径；认不得的编号不回。只认本机这个地址。"""
+        fx = self.fx('嗖')
+        code, _, data = self.call('GET', f'/api/originals?id={quote("甲")}&id={fx["id"]}&id={quote("没有这首")}')
+        paths = {i: str(Path(p).resolve()) for i, p in json.loads(data)['paths'].items()}
+        self.assertEqual((code, paths), (200, {'甲': str((self.lib / '甲' / 'a.m4a').resolve()), fx['id']: str((self.sfx / '转场' / '嗖.wav').resolve())}))
+        self.assertEqual(self.call('GET', f'/api/originals?id={quote("甲")}', headers={'Host': f'evil.example:{self.port}'})[0], 403)
 
     def test_waveforms_are_looked_up_among_effects_too(self):
         self.assertEqual(self.call('GET', '/api/peaks/fx-0000000000000000')[0], 404)

@@ -337,6 +337,9 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
                                     'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor'],
                                     'coverPool': bool(POOL.folder)})
+        if path == '/api/originals':                                # App 把歌、音效拖出窗口时拖原文件（规格-05）：编号 → 完整路径
+            ids = parse_qs(self.path.partition('?')[2]).get('id', [])[:200]
+            return self._json(200, {'paths': {i: str(t['_audio']) for i in ids if (t := track(i))}})
         if path.startswith('/api/details/'):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:
