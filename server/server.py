@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent                      # 仓库根�
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
+from moods import MoodBook, handle as mood_action  # noqa: E402
 import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
@@ -32,6 +33,7 @@ PORT = int(os.environ.get('HISOUND_PORT') or 4391)
 HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 ORIGINS = {f'http://{h}' for h in HOSTS}
 STATE = DATA / 'state.json'
+MOODS = MoodBook(DATA / 'moods.json')                               # 情绪：维护者自己起名的分类（工单-008）
 SETTINGS = DATA / 'settings.json'
 DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
 CACHE = DATA / 'cache' / 'thumbs'
@@ -184,10 +186,11 @@ def delete_songs(ids, known):
             except Exception:
                 traceback.print_exc()
     if done:
-        try:
-            set_stars(done, False)
-        except Exception:
-            traceback.print_exc()
+        for step in (lambda: set_stars(done, False), lambda: MOODS.forget(done)):
+            try:
+                step()
+            except Exception:
+                traceback.print_exc()
     return done, notes
 
 
@@ -326,10 +329,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/songs':
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
-            public = [{k: v for k, v in s.items() if not k.startswith('_')} | {'hasCover': s['hasCover'] or POOL.can_cover(s['id'])}
-                      for s in songs.values()]
+            moods = MOODS.snapshot()
+            public = [{k: v for k, v in s.items() if not k.startswith('_')}
+                      | {'hasCover': s['hasCover'] or POOL.can_cover(s['id']), 'moods': moods['songs'].get(s['id'], [])} for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
-                                    'stars': load_state()['stars']})
+                                    'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor']})
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
@@ -404,7 +408,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         path = self.path.split('?', 1)[0]
-        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete') or (self.headers.get('Origin') or '') not in ORIGINS:
+        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods') \
+                or (self.headers.get('Origin') or '') not in ORIGINS:
             return self._send(403, b'forbidden', 'text/plain')
         n = int(self.headers.get('Content-Length') or 0)
         if n <= 0 or n > MAX_BODY:
@@ -414,6 +419,8 @@ class Handler(BaseHTTPRequestHandler):
             assert isinstance(body, dict)
         except (ValueError, AssertionError):
             return self._json(400, {'ok': False, 'error': '不是有效的 JSON'})
+        if path == '/api/moods':
+            return self._json(*mood_action(MOODS, body, songs_cached()))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
         known = songs_cached()
         ids = [str(i) for i in raw_ids[:200] if str(i) in known]
