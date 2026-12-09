@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
-import { daysAgo, hover, loaded, playing, rowOf, songId, text, titles } from './selectors.mjs';
+import { daysAgo, hover, loaded, playing, rowOf, songId, text, titles, TRACE_PLAYBACK, trail } from './selectors.mjs';
 
 const skip = skipWithoutChrome();
 const SONGS = ['晨光', '夜色', '海浪', '山风', '细雨', '落日', '星河', '雪原'].map((title, i) => ({ title, artist: '假歌手', dur: 6, added: daysAgo(i + 1) }));
@@ -27,6 +27,7 @@ describe('新页面：听和挑', { skip }, () => {
     page = await openPage({ width: 1600 });                        // 宽到每首都放得下波形
     await page.goto(`${server.url}/new`);
     await page.waitFor(loaded, '列表画出来');
+    await page.run(TRACE_PLAYBACK);
   });
   after(async () => {
     await page?.close();
@@ -40,7 +41,7 @@ describe('新页面：听和挑', { skip }, () => {
     await hover(page, `${row('夜色')} .list-item-text`);
     await page.waitFor(`${playing} === ${JSON.stringify(id('夜色'))}`, '换到第二首');
     assert.equal(await page.run(`document.querySelectorAll('#list .list-item.is-playing').length`), 1, '上一首不再标着在放');
-    assert.equal(await page.run(text(`${row('晨光')} .list-item-duration`)), '0:06', '上一首的时长恢复');
+    assert.equal(await page.run(text(`${row('晨光')} .list-item-duration`)), '0:06', `上一首的时长恢复。经过：\n${await page.run(trail)}`);
     await leaveList();
   });
 

@@ -42,6 +42,27 @@ export const dragTo = (from, to) => `(() => {
   fire(a, 'dragend');
 })()`;
 
+/** 记下试听的经过（交给 page.run）：播放器每次开始放、放到头、出错，列表里每一行变成在放或不在放、时长那里显示什么，都带上时间记进 window.__trail。
+    测试失败时把 trail 读出来写进说明，在检查机上也看得到当时发生了什么。 */
+export const TRACE_PLAYBACK = `(() => {
+  window.__trail = [];
+  const note = (what) => __trail.push(Math.round(performance.now()) + ' ' + what);
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    if (!this.__traced) {
+      this.__traced = true;
+      ['playing', 'ended', 'error', 'emptied'].forEach((type) => this.addEventListener(type, () => note(type + ' t=' + this.currentTime.toFixed(2))));
+    }
+    note('play ' + decodeURIComponent(this.src.split('/').pop()) + ' from ' + this.currentTime.toFixed(2));
+    return play.call(this);
+  };
+  new MutationObserver((changes) => changes.forEach((c) => {
+    const row = c.target.closest?.('.list-item') || c.target.parentElement?.closest('.list-item');
+    if (row) note(row.dataset.id + ' ' + row.querySelector('.list-item-duration').textContent + (row.classList.contains('is-playing') ? ' 在放' : ''));
+  })).observe(document.querySelector('#list'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+})()`;
+export const trail = `window.__trail.slice(-40).join('\\n')`;
+
 /** 在页面上的 selector 那里点右键（和人用鼠标一样，会弹出右键菜单）。 */
 export async function rightClick(page, selector) {
   const { x, y } = await page.center(selector);

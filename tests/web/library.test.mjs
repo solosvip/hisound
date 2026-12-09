@@ -18,8 +18,9 @@ describe('要显示哪些歌、什么顺序', () => {
 
   test('四种排序：最近入库、歌名、歌手（没写歌手的排最后）、时长（长的在前）', () => {
     assert.deepEqual(Object.values(SORTS).map((s) => s.name), ['最近入库', '歌名', '歌手', '时长']);
-    assert.deepEqual(titles(visibleSongs(SONGS, { sort: 'title' })), ['Alpha', 'Neon Drift', '晚风', '雾中灯塔', '夏日汽水']);
-    assert.deepEqual(titles(visibleSongs(SONGS, { sort: 'artist' })), ['雾中灯塔', 'Neon Drift', '夏日汽水', '晚风', 'Alpha']);
+    // 中文排序：中文按拼音在前，英文在后（和浏览器、旧页面一样）
+    assert.deepEqual(titles(visibleSongs(SONGS, { sort: 'title' })), ['晚风', '雾中灯塔', '夏日汽水', 'Alpha', 'Neon Drift']);
+    assert.deepEqual(titles(visibleSongs(SONGS, { sort: 'artist' })), ['夏日汽水', '晚风', '雾中灯塔', 'Neon Drift', 'Alpha']);
     assert.deepEqual(titles(visibleSongs(SONGS, { sort: 'dur' })), ['雾中灯塔', 'Neon Drift', '晚风', '夏日汽水', 'Alpha']);
     assert.deepEqual(titles(visibleSongs(SONGS, { sort: '不认识' })), titles(visibleSongs(SONGS)), '不认识的排序按最近入库');
   });
