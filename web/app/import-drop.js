@@ -9,8 +9,9 @@ import { icon } from './icons.js';
 const otherDialog = () => document.querySelector('.dialog-scrim .dialog:not(.import-dialog)');
 
 export function mountImportDrop({ enabled, onFiles }) {
-  document.body.insertAdjacentHTML('beforeend', `<div class="import-drop" aria-hidden="true"><div class="import-drop-target">${icon('drop')}
-    <b>松手添加到曲库</b><span>先认出歌名歌手，你勾好再复制进曲库，原文件不动</span></div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="import-drop" aria-hidden="true"><div class="import-drop-target">
+    <span class="import-drop-icon">${icon('upload')}</span><b>松手添加到曲库</b>
+    <span class="import-drop-hint">先认出歌名歌手，你勾好再复制进曲库，原文件不动</span></div></div>`);
   const layer = document.body.lastElementChild;
   const ours = (e) => hasFiles(e) && !otherDialog() && enabled();
   const show = (on) => layer.classList.toggle('is-shown', on);

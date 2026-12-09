@@ -42,23 +42,56 @@
 .details-dialog .dialog-actions { align-items: center; }
 .details-dialog .dialog-actions .button-ghost { margin: 0 auto 0 calc(var(--spacing-md) * -1); }   /* 字和上面的详情左边对齐，悬停的底色往外伸 */
 
-/* ===== 添加音乐框：没有歌时一块虚线落点；有歌后上面一行按钮和进度，下面一首一行（56 高），行多了这一块自己滚 ===== */
-.import-dialog { display: flex; flex-direction: column; width: var(--import-dialog-width); max-height: calc(100vh - var(--spacing-xl) * 2); }
-.import-drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-md);
-  height: var(--import-drop-zone-height); margin-top: var(--spacing-lg); border: 1px dashed var(--color-outline-strong);
-  border-radius: var(--import-drop-zone-rounded); background: var(--import-drop-zone-background); color: var(--import-drop-zone-color);
-  font: var(--import-drop-zone-font); transition: border-color var(--motion-state-change); }
-.import-drop-zone > .icon { width: var(--spacing-xl); height: var(--spacing-xl); color: var(--color-on-surface-subtle); }
-.import-drop-zone > div { display: flex; gap: var(--spacing-sm); }
-.import-tools { display: flex; align-items: center; margin: var(--spacing-lg) 0 var(--spacing-sm) calc(var(--spacing-md) * -1); }   /* 图标和勾选框左边齐 */
-.import-progress { margin-left: auto; font: var(--import-item-status-font); color: var(--import-item-status-color); font-variant-numeric: tabular-nums;
-  white-space: nowrap; }
-/* 列表左右各多出 12：勾选框的点击范围（44 见方）和焦点框伸出去的部分不被滚动的区域裁掉；上下两条细线画在背景上，还是和标题一样宽 */
+/* ===== 框头（有些框用）：一行等宽小字，下面宋体大标题，右上角关框；下面一条细线 ===== */
+.dialog-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; row-gap: var(--spacing-xs);
+  padding: var(--spacing-xl) var(--spacing-xl) var(--spacing-lg); border-bottom: 1px solid var(--color-outline); }
+.dialog-eyebrow { grid-column: 1 / -1; font: var(--dialog-eyebrow-font); letter-spacing: var(--dialog-eyebrow-letter-spacing);
+  color: var(--dialog-eyebrow-color); }
+.dialog-head .dialog-title { font: var(--dialog-head-font); letter-spacing: var(--dialog-head-letter-spacing); color: var(--dialog-head-color); }
+.dialog-head .icon-button { margin-right: calc((var(--spacing-icon-sm) - var(--icon-button-size)) / 2); }   /* ✕（12 的小图标）的边和下面的内容右边齐 */
+
+/* ===== 添加音乐框：头、身子、脚三段。身子里一块白底浅灰虚线的落点（整块能点），下面一条找新歌的来源；
+   有歌以后落点收成一条，下面一首一行（64 高），行多了这一块自己滚 ===== */
+.import-dialog { display: flex; flex-direction: column; width: var(--import-dialog-width); max-height: calc(100vh - var(--spacing-xl) * 2); padding: 0; }
+.import-body { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: var(--spacing-xl); }
+.import-drop-zone { flex: none; display: grid; overflow: hidden; border: 1px dashed var(--color-outline-strong); border-radius: var(--import-drop-zone-rounded);
+  background: var(--import-drop-zone-background); color: var(--import-drop-zone-color); font: var(--import-drop-zone-font); }
+.import-drop-main { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-xs);
+  height: var(--import-drop-zone-height); transition: background-color var(--motion-state-change); }
+.import-drop-main:hover:not(:disabled), .import-drop-main.is-hover { background: var(--import-drop-zone-hover-background); }
+.import-drop-main:focus-visible { outline-offset: calc(var(--spacing-line-strong) * -2); border-radius: var(--import-drop-zone-rounded); }
+.import-drop-icon { display: grid; place-items: center; width: var(--import-drop-icon-size); height: var(--import-drop-icon-size);
+  margin-bottom: var(--spacing-md); border-radius: var(--import-drop-icon-rounded);
+  background: var(--import-drop-icon-background); color: var(--import-drop-icon-color); box-shadow: var(--shadow-cover); }
+.import-drop-icon .icon { width: var(--import-drop-glyph-size); height: var(--import-drop-glyph-size); }
+.import-drop-title { font: var(--import-drop-title-font); letter-spacing: var(--import-drop-title-letter-spacing); color: var(--import-drop-title-color); }
+.import-drop-hint { font: var(--import-drop-hint-font); letter-spacing: var(--import-drop-hint-letter-spacing); color: var(--import-drop-hint-color); }
+.import-sources { display: flex; align-items: center; gap: var(--spacing-sm); height: var(--import-sources-height); padding: 0 var(--spacing-lg);
+  border-top: 1px solid var(--color-outline); background: var(--import-sources-background); color: var(--import-sources-color);
+  font: var(--import-sources-font); letter-spacing: var(--import-sources-letter-spacing); }
+.import-sources .chip { margin-left: var(--spacing-xs); }
+/* 有歌以后：一条 64 高，左边小一号的黑方块和一句话，右边是来源 */
+.import-drop-zone.is-compact { grid-template-columns: minmax(0, 1fr) auto; }
+.import-drop-zone.is-compact .import-drop-main { flex-direction: row; justify-content: flex-start; gap: var(--spacing-md);
+  height: var(--import-drop-compact-height); padding: 0 var(--spacing-lg); }
+.import-drop-zone.is-compact .import-drop-icon { width: var(--import-drop-compact-icon-size); height: var(--import-drop-compact-icon-size); margin: 0;
+  border-radius: var(--import-drop-compact-icon-rounded); }
+.import-drop-zone.is-compact .import-drop-icon .icon { width: var(--spacing-icon-md); height: var(--spacing-icon-md); }   /* 回到图标本来的大小 */
+.import-drop-zone.is-compact .import-drop-title { font: var(--import-drop-compact-font); letter-spacing: var(--import-drop-compact-letter-spacing);
+  color: var(--import-drop-compact-color); }
+.import-drop-zone.is-compact .import-drop-hint { display: none; }
+.import-drop-zone.is-compact .import-sources { height: auto; border-top: 0; border-left: 1px solid var(--color-outline); }
+.import-hint { flex: none; display: flex; align-items: center; gap: var(--spacing-sm); margin-top: var(--spacing-lg);
+  padding: var(--spacing-sm) var(--spacing-md); border-radius: var(--import-hint-rounded);
+  background: var(--import-hint-background); color: var(--import-hint-color);
+  font: var(--import-hint-font); letter-spacing: var(--import-hint-letter-spacing); }
+/* 列表左右各多出 12：勾选框的点击范围（44 见方）和焦点框伸出去的部分不被滚动的区域裁掉；上下两条细线画在背景上，还是和落点一样宽 */
 .import-list { flex: 0 1 auto; min-height: calc(var(--import-item-height) * 2); max-height: var(--import-list-height); overflow-y: auto;
-  overscroll-behavior: contain; margin: 0 calc(var(--spacing-md) * -1); padding: 0 var(--spacing-md);
+  overscroll-behavior: contain; margin: var(--spacing-lg) calc(var(--spacing-md) * -1) 0; padding: 0 var(--spacing-md);
   background: linear-gradient(var(--color-outline), var(--color-outline)) top / calc(100% - var(--spacing-md) * 2) 1px no-repeat,
     linear-gradient(var(--color-outline), var(--color-outline)) bottom / calc(100% - var(--spacing-md) * 2) 1px no-repeat; }
 .import-item { display: flex; align-items: center; gap: var(--spacing-md); height: var(--import-item-height); color: var(--import-item-color); }
+.import-item .cover { width: var(--import-item-cover-size); height: var(--import-item-cover-size); }
 .import-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-xs); }
 .import-item-title, .import-item-detail, .import-item-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-item-title { font: var(--import-item-font); letter-spacing: var(--import-item-letter-spacing); }
@@ -74,26 +107,27 @@
 .import-item button.cover { transition: color var(--motion-state-change); }
 .import-item button.cover:hover { color: var(--color-on-surface); }
 .import-item-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-sm); }
-.import-dialog .error-message { margin-top: var(--spacing-lg); }
-.import-dialog .dialog-actions { align-items: center; }
-.import-dialog .dialog-actions .button-ghost { margin: 0 auto 0 calc(var(--spacing-md) * -1); }
+.import-dialog .error-message { flex: none; margin-top: var(--spacing-lg); }
+.import-dialog .dialog-actions { flex: none; align-items: center; gap: var(--spacing-md); margin: 0; padding: var(--spacing-lg) var(--spacing-xl);
+  border-top: 1px solid var(--color-outline); }
+.import-dialog .dialog-actions .button-ghost { margin-left: calc(var(--spacing-md) * -1); }   /* 字和上面的落点左边齐，悬停的底色往外伸 */
+.import-progress { font: var(--import-progress-font); letter-spacing: var(--import-progress-letter-spacing); color: var(--import-progress-color);
+  white-space: nowrap; font-variant-numeric: tabular-nums; }
+.import-dialog .button-primary { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) { .import-item.is-working .cover > * { animation: none; } }
 
-/* 从访达拖音频文件进窗口：整个窗口盖一层纸色，中间一块朱红虚线的白卡。不挡鼠标（拖放由窗口接） */
+/* 从访达拖音频文件进窗口：整个窗口盖一层纸色，中间一块浅灰虚线的白卡，和添加音乐框的落点一个样子。不挡鼠标（拖放由窗口接） */
 .import-drop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; pointer-events: none; opacity: 0;
   transition: opacity var(--motion-state-change); }
 .import-drop::before { content: ""; position: absolute; inset: 0; background: var(--import-drop-background); opacity: .92; }
 .import-drop.is-shown { opacity: 1; pointer-events: auto; }            /* 盖出来以后这层自己接住拖动，里面的字不接 */
 .import-drop * { pointer-events: none; }
-.import-drop-target { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-sm);
-  width: var(--import-drop-target-width); height: var(--import-drop-target-height); border: var(--spacing-line-strong) dashed var(--color-primary);
+.import-drop-target { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-xs);
+  width: var(--import-drop-target-width); height: var(--import-drop-target-height); border: var(--spacing-line-strong) dashed var(--color-outline-strong);
   border-radius: var(--import-drop-target-rounded); background: var(--import-drop-target-background); color: var(--import-drop-target-color);
   box-shadow: var(--shadow-floating); transform: scale(.98); transition: transform var(--motion-surface-enter); }
 .import-drop.is-shown .import-drop-target { transform: none; }
-.import-drop-target .icon { box-sizing: content-box; width: var(--spacing-xl); height: var(--spacing-xl); padding: var(--spacing-md);
-  border-radius: var(--rounded-full); background: var(--color-primary-container); color: var(--color-primary); }
-.import-drop-target b { margin-top: var(--spacing-xs); font: var(--import-drop-target-font); letter-spacing: var(--import-drop-target-letter-spacing); }
-.import-drop-target span { font: var(--import-drop-hint-font); color: var(--import-drop-hint-color); }
+.import-drop-target b { font: var(--import-drop-target-font); letter-spacing: var(--import-drop-target-letter-spacing); }
 
 /* ===== 输入框：上面一行小字标签，下面一条胶囊框；聚焦时和搜索框一样描朱红 ===== */
 .text-field { display: flex; flex-direction: column; gap: var(--spacing-xs); }

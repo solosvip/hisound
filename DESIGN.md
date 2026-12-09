@@ -50,6 +50,12 @@ colors:
   mood-6-container: "#e2ecf3"
   on-mood-6-container: "#23598b"
 typography:
+  headline-lg:
+    fontFamily: "'Songti SC', 'STSong', ui-serif, serif"
+    fontSize: 24px
+    fontWeight: 700
+    lineHeight: 32px
+    letterSpacing: 1px
   headline-md:
     fontFamily: "'Songti SC', 'STSong', ui-serif, serif"
     fontSize: 22px
@@ -62,6 +68,11 @@ typography:
     fontWeight: 700
     lineHeight: 24px
     letterSpacing: 0.5px
+  title-lg:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 20px
   title-md:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
     fontSize: 13px
@@ -103,6 +114,12 @@ typography:
     fontSize: 10px
     fontWeight: 600
     lineHeight: 12px
+  label-mono:
+    fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace"
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 16px
+    letterSpacing: 2px
 spacing:
   xs: 4px
   sm: 8px
@@ -520,21 +537,78 @@ components:
   checkbox-checked:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
+  dialog-head:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-lg}"
+  dialog-eyebrow:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.label-mono}"
   import-dialog:
-    width: 560px
+    width: 720px
   import-drop-zone:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.xl}"
+    height: 200px
+  import-drop-zone-hover:
     backgroundColor: "{colors.surface-sunken}"
-    textColor: "{colors.on-surface-variant}"
-    typography: "{typography.body-md}"
+  import-drop-title:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-lg}"
+  import-drop-icon:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
     rounded: "{rounded.lg}"
-    height: 160px
+    size: 48px
+  import-drop-glyph:
+    size: 24px
+  import-drop-compact:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+    height: 64px
+  import-drop-compact-icon:
+    rounded: "{rounded.md}"
+    size: "{spacing.control-height}"
+  import-sources:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-md}"
+    height: 56px
+  import-hint:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+  chip:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  chip-hover:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface}"
+  chip-disabled:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-subtle}"
+  import-progress:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
   import-list:
-    height: 336px
+    height: 448px
   import-item:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface}"
     typography: "{typography.title-md}"
-    height: 56px
+    height: 64px
+  import-item-cover:
+    size: 48px
   import-item-detail:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-variant}"
@@ -555,10 +629,10 @@ components:
   import-drop-target:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface}"
-    typography: "{typography.headline-sm}"
+    typography: "{typography.title-lg}"
     rounded: "{rounded.xl}"
-    width: 400px
-    height: 200px
+    width: 480px
+    height: 240px
   import-drop-hint:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-variant}"
@@ -712,16 +786,27 @@ components:
   内容不对（比如歌名空着）时描边变成错误红，框下面的出错条说为什么。正在保存时框不能改，字变浅（`text-field-disabled`）。
 - **勾选框（`checkbox`）**：16 见方、圆角 4，没勾是细描边的白方块，勾上是朱红底白勾（`checkbox-checked`）；不能勾时描边和勾都变浅。
   点击范围靠透明外扩补到 44。
-- **添加音乐框（`import-dialog`）**：顶栏「添加音乐」弹出，和详情框一样宽 560，同一套遮罩、卡片、宋体标题。
-  还没有歌时是一块 160 高的虚线落点（`import-drop-zone`，比卡片深一档的纸色），中间「把音频文件拖到这里」，下面「选文件…」「从剪映缓存找新歌」。
-  有歌以后落点收起，这两个按钮挪到列表上面一行（`button-tool`），右边一句进度（在认第几首、认出几首）。
-  待添加的每首一行 56 高（`import-item`）：勾选框 | 40 的封面 | 歌名（13 号半粗）和「歌手 · 专辑」两行 | 右边一句状态（`import-item-status`，96 宽，右对齐）。
+- **添加音乐框（`import-dialog`）**：顶栏「添加音乐」弹出，宽 720，同一套遮罩和卡片，但卡片不留边，分成头、身子、脚三段，段和段之间一条细线。
+  头（`dialog-head`）：一行等宽小字「IMPORT · 导入」（`dialog-eyebrow`，字距 2），下面 24 号宋体「添加音乐」（`headline-lg`），右上角一个 ✕（`icon-button`）关框。
+  身子：一块白底、1 粗浅灰虚线、圆角 16 的落点（`import-drop-zone`）。上面 200 高整块都能点（点了选文件），
+  中间一个 48 见方的黑底圆角方块（`import-drop-icon`，带封面那样的浅阴影），里面 24 的白色上传箭头（`import-drop-glyph`），
+  下面「把音频文件拖到这里，或点击选择」（`import-drop-title`，15 号半粗）和一行灰字写支持的格式；
+  上面能点的那一块（`import-drop-main`）悬停时底色深一档（`import-drop-zone-hover`）。虚线不用朱红：朱红在这套界面里是「选中、警示」的意思。
+  落点下面隔一条细线是 56 高的一条（`import-sources`）：文件夹图标「从这里找新歌」，后面一颗胶囊按钮「剪映缓存」
+  （`chip`，32 高，浅灰底，悬停深一档；正在找时字变浅、不能点：`chip-disabled`，脚上说「正在剪映缓存里找新歌…」）。
+  有歌以后落点收成 64 高的一条（`import-drop-compact`）：左边 32 见方的黑方块（`import-drop-compact-icon`）和「继续拖进来，或点击选择」（13 号半粗），
+  右边隔一条竖的细线是来源那一条（文件夹图标、从这里找新歌、剪映缓存）。
+  有没认出来的歌时，列表上面一条浅灰底的提示（`import-hint`）：打开 QQ 音乐的「听歌识曲」，点那一行的播放键让它听，认出来把歌名填上。
+  待添加的每首一行 64 高（`import-item`）：勾选框 | 48 的封面（`import-item-cover`）| 歌名（13 号半粗）和「歌手 · 专辑」两行 | 右边一句状态（`import-item-status`，96 宽，右对齐）。
   没认出来的：封面的位置是试听键（点了放这首，再点停），歌名、歌手是两个输入框，填了歌名才勾得上（自动勾上）；
   曲库里已经有的（「已经有了」）、这一批里拖了两次的（「重复了」）、出了错的：字变浅（`import-item-muted`），不能勾，出错的原因用错误红（`import-item-error`）写在第二行；正在认的那首封面一明一暗。
-  行多了列表这一块自己滚（最高 336，正好 6 行），上下各一条细线；框不超出窗口。
-  右下「关闭」和「加进曲库（N 首）」（`button-primary`，一首没勾时变浅、不能点：`button-primary-disabled`）；左下「清空列表」（`button-ghost`）。
+  行多了列表这一块自己滚（最高 448，正好 7 行），上下各一条细线；框不超出窗口。
+  脚：左边一句灰字（`import-progress`）：没有歌时说「加进去是复制一份，原文件不动」，有歌后前面多一个「清空列表」（`button-ghost`），
+  这句换成进度（在认第几首、认出几首，或者「剪映缓存里没有曲库还没有的歌」）；
+  右边「加进曲库（N 首）」（`button-primary`，一首没勾时变浅、不能点：`button-primary-disabled`）。关框用右上角的 ✕ 或 Esc。
 - **拖文件进窗口（`import-drop`）**：从访达拖音频文件到 hiSound 窗口任何地方，整个窗口盖一层纸色（92% 不透明），
-  中间一块 400×200 的白卡（`import-drop-target`，2 粗的朱红虚线），宋体写「松手添加到曲库」，下面一行小字。从列表里拖歌不出这层。
+  中间一块 480×240 的白卡（`import-drop-target`，2 粗的浅灰虚线），和添加音乐框的落点一个样子：黑方块里白色箭头，
+  「松手添加到曲库」（15 号半粗），下面一行小字。从列表里拖歌不出这层。
 - **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts

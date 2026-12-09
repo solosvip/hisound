@@ -5,7 +5,7 @@
 改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py），添加新歌（复制进曲库、原文件不动，工单-019，见 server/song_import.py）。
 换封面不写曲库：记在封面池的分配记录里（工单-018）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py；
-"jianyingMusic": "<文件夹>" 换「从剪映缓存找新歌」去哪找；
+"jianyingMusic": "<文件夹>" 换添加音乐框里「剪映缓存」去哪找；
 "sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效库」，只读，见 server/sfx_library.py）。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""

@@ -280,7 +280,7 @@ async function connect(chrome, profile, width, height) {
     async key(key) {
       const { code, vk } = /^\d$/.test(key) ? { code: `Digit${key}`, vk: 48 + +key } : { Escape: { code: 'Escape', vk: 27 },
         ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, '/': { code: 'Slash', vk: 191 },
-        Enter: { code: 'Enter', vk: 13 }, Backspace: { code: 'Backspace', vk: 8 }, ' ': { code: 'Space', vk: 32 } }[key];
+        Enter: { code: 'Enter', vk: 13 }, Backspace: { code: 'Backspace', vk: 8 }, ' ': { code: 'Space', vk: 32 }, Tab: { code: 'Tab', vk: 9 } }[key];
       const base = { key, code, windowsVirtualKeyCode: vk };
       const text = key.length === 1 ? key : { Enter: '\r' }[key];
       await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(text ? { text } : {}) });

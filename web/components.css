@@ -121,6 +121,13 @@ button:disabled { cursor: default; }
   transition: background var(--motion-state-change), color var(--motion-state-change); }
 .button-ghost:hover:not(:disabled), .button-ghost.is-hover { background: var(--button-ghost-hover-background); color: var(--color-on-surface); }
 .button-ghost:disabled, .button-ghost.is-disabled { color: var(--button-ghost-disabled-color); }
+/* 胶囊按钮：浅灰底的一颗，悬停深一档；点击范围补到 44 高 */
+.chip { position: relative; display: inline-flex; align-items: center; gap: var(--spacing-xs); height: var(--chip-height); padding: 0 var(--spacing-md);
+  border-radius: var(--chip-rounded); background: var(--chip-background); color: var(--chip-color); font: var(--chip-font);
+  letter-spacing: var(--chip-letter-spacing); white-space: nowrap; transition: background-color var(--motion-state-change), color var(--motion-state-change); }
+.chip::after { content: ""; position: absolute; inset: calc(50% - var(--spacing-hit-target) / 2) 0; }
+.chip:hover:not(:disabled), .chip.is-hover { background: var(--chip-hover-background); color: var(--chip-hover-color); }
+.chip:disabled, .chip.is-disabled { cursor: progress; background: var(--chip-disabled-background); color: var(--chip-disabled-color); }
 
 .icon-button { position: relative; display: grid; place-items: center; width: var(--icon-button-size); height: var(--icon-button-size);
   border-radius: var(--icon-button-rounded); color: var(--icon-button-color);
