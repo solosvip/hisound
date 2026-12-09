@@ -112,7 +112,9 @@ export function mountList(el, on) {
       rows.forEach((r, i) => paintRow(r, { index: songs[i].index, ...looks[i], selected: sel.has(songs[i].id) }));
       const focused = el.contains(document.activeElement) ? document.activeElement : null;
       el.setAttribute('aria-busy', 'false');
+      const top = el.scrollTop;
       el.replaceChildren(...rows);
+      el.scrollTop = top;                                    // 焦点在列表里时，Chrome 换行会让滚到底的列表往上跳一行
       hookWaves(el);
       if (focused?.isConnected) focused.focus({ preventScroll: true });   // 挪行会让按钮丢了焦点，键盘用的人接着在原处
       if (play) stillUntil = performance.now() + play(moved);

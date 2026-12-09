@@ -236,3 +236,24 @@ describe('新页面：整理歌', { skip }, () => {
     assert.deepEqual(page.errors, []);
   });
 });
+
+describe('新页面：滚到最底点星标', { skip }, () => {
+  test('列表滚到最底、焦点在这一首的按钮上时点星标，列表停在原处，不往上跳一行', async () => {
+    const songs = Array.from({ length: 30 }, (_, i) => ({ title: `第 ${i + 1} 首`, dur: 5, added: daysAgo(i) }));
+    const last = songId(songs, '第 30 首'), star = `document.querySelector('${rowOf(last)} [data-act="star"]')`;
+    const server = await startServer(songs);
+    const page = await openPage({ width: 1280, height: 600 });
+    try {
+      await page.goto(`${server.url}/`);
+      await page.waitFor(loaded, '列表画出来');
+      const bottom = await page.run(`(() => { const l = document.querySelector('#list'); l.scrollTop = l.scrollHeight; return l.scrollTop; })()`);
+      assert.ok(bottom > 0, '列表要长到能滚');
+      await page.run(`${star}.focus(); ${star}.click()`);       // 用鼠标点按钮也会让它拿到焦点
+      await page.waitFor(`${star}.classList.contains('is-on')`, '星星亮了');
+      assert.equal(await page.run(`document.querySelector('#list').scrollTop`), bottom, '还停在最底');
+    } finally {
+      await page.close();
+      await server.stop();
+    }
+  });
+});
