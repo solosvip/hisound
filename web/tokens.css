@@ -290,6 +290,7 @@
   --list-item-duration-font: var(--font-body-sm);
   --list-item-duration-letter-spacing: var(--letter-spacing-body-sm);
   --list-item-duration-width: var(--spacing-control-height);
+  --sfx-item-duration-width: 48px;
   --list-item-marks-color: var(--color-primary);
   --list-item-marks-size: var(--spacing-icon-sm);
   --list-item-progress-background: var(--color-outline-strong);

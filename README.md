@@ -2,7 +2,7 @@
 
 给剪视频的人用的本机音乐库工具：把整理好的音乐摆成一排，鼠标移上去就从头试听，挑中了在访达里显示，拖进剪映或剪辑软件。
 
-> **状态：早期原型。** 网页界面已经按设计规范重做好（列表、情绪、比较区）；音效库、添加新歌还没做。下面「现在能做什么」只写已经能用的部分。
+> **状态：早期原型。** 网页界面已经按设计规范重做好（列表、情绪、比较区、音效库、添加音乐）；Swift 原生外壳还没做。下面「现在能做什么」只写已经能用的部分。
 
 A local music-library browser for video editors: hover a track to audition it from the start, reveal the file in Finder, drag it into your editor. Early prototype, macOS only. See [English summary](#english) below.
 
@@ -22,11 +22,13 @@ A local music-library browser for video editors: hover a track to audition it fr
   曲库里已经有的（哪怕换了文件名）不会重复加。认过的结果记在 `data/import-results.json`，同一个文件不再问第二遍
 - 拖出去用：把一首直接拖到剪映、访达或桌面；也可以在访达中显示，定位到音频文件
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
+- 音效库：左上角切到「音效」，列出音效库文件夹里的音效，一个子文件夹一类（左边栏按分类看），直接放在里面的算「未分类」；
+  和歌一样悬停试听、点波形跳着听、搜索、排序、星标、右键菜单、拖进剪映或在访达中显示、永久删除。hiSound 不改、不挪音效库里的文件；
+  只有你确认永久删除的音效才从磁盘上删掉那一个文件（不进废纸篓、无法恢复，`data/deleted.log` 里记一行）
 - 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
 
 ## 计划中
 
-- 音效库（左上角已经能切到「音效」，页面还空着）
 - Swift 原生外壳（不用开浏览器，拖出去的是原文件而不是副本）
 
 ## 快速开始
@@ -41,7 +43,7 @@ python3 -I server/server.py /path/to/your/library
 
 然后用浏览器打开 <http://127.0.0.1:4391/>。服务只监听本机（127.0.0.1），不联网。曲库路径也可以用环境变量 `HISOUND_LIBRARY` 指定。
 
-左上角可以切「音乐｜音效」（音效库还没做）。把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome。
+左上角可以切「音乐｜音效」（音效库放在哪见下面「音效库」）。把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome。
 
 星标、情绪、本机设置、改详情前的备份、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除、你在详情框里保存的歌名歌手专辑（和「恢复识别时的详情」），hiSound 不改曲库里的任何文件。
 
@@ -69,6 +71,17 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
 ```json
 { "jianyingMusic": "~/某个文件夹/JianyingPro/User Data/Cache/music" }
 ```
+
+### 音效库
+
+音效库默认是曲库旁边的「音效库」文件夹（比如曲库是 `~/Documents/音乐/已识别歌曲`，音效库就是 `~/Documents/音乐/音效库`）。
+hiSound 不会替你建这个文件夹：自己新建，把音效放进去，一个子文件夹算一类，再切到「音效」看。放在别处的话，在 `data/settings.json` 里加一项再重启服务：
+
+```json
+{ "sfxLibrary": "~/某个文件夹/音效库" }
+```
+
+音效的时长读一次记在 `data/sfx-index.json`，文件没变就不再读。
 
 ## 曲库格式
 
@@ -148,6 +161,8 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 - Drag a track straight into your editor or Finder, or reveal the file in Finder.
 - Add music by dropping audio files on the window (or picking new songs from the CapCut/Jianying cache): hiSound identifies them,
   you tick the ones to keep, and they are copied into your library in the same folder format. Originals are never touched.
+- A sound-effects library: switch to 音效 (sound effects) to browse a folder of effects, one subfolder per category,
+  with the same hover preview, search, stars, drag-out and permanent delete as songs. It defaults to a 音效库 folder next to your library.
 - Waveforms are generated with ffmpeg and cached locally.
 - Your library is never changed, except by songs you add, a permanent delete you confirm, and title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
   Adding music is the only thing that goes online: a short audio fingerprint (not the audio) is sent to Shazam to identify each song.
@@ -156,7 +171,8 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
 ```
 
-Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: a sound-effects library, automatic identification of new tracks, changing covers, a native Swift shell.
+Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests.
+The metadata keys are listed in the Chinese section above. Planned: a native Swift shell.
 
 ## 协议 / License
 

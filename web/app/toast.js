@@ -10,6 +10,11 @@ export function mountToast(parent) {
   el = parent.lastElementChild;
 }
 
+/** 换个地方挂（音效页没有比较区，挂在页面底下那条空的上）。 */
+export function moveToast(parent) {
+  if (el && el.parentElement !== parent) parent.append(el);
+}
+
 export function toast(message, { error = false } = {}) {
   if (!el) return;
   el.classList.toggle('is-error', error);

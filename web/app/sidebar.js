@@ -1,5 +1,6 @@
-/* 左边栏：品牌、「音乐｜音效」两格切换、搜索框、导航（全部歌曲、星标、最近添加）、情绪分组、曲库总量。
-   情绪可以新建（点 +）、改名（双击或右键）、删除（右键），把歌拖上去就归进这个情绪。音效还没做，切过去只有一个「全部音效」。
+/* 左边栏：品牌、「音乐｜音效」两格切换、搜索框、导航、分组、总量。
+   音乐：全部歌曲、星标、最近添加，下面是情绪——可以新建（点 +）、改名（双击或右键）、删除（右键），把歌拖上去就归进这个情绪。
+   音效（规格-04）：全部音效、星标，下面是分类（音效库的第一层子文件夹，只看不改）。搜索框两边共用。
    带 data-for 的部分只在看音乐（music）或音效（sfx）时出现，由入口统一切换。 */
 import { $, $$, esc } from './dom.js';
 import { icon, LOGO } from './icons.js';
@@ -9,6 +10,10 @@ import { acceptDrops } from './drag.js';
 export const MODES = [{ mode: 'music', label: '音乐', panel: 'list' }, { mode: 'sfx', label: '音效', panel: 'sfx' }];
 const VIEWS = [{ type: 'all', icon: 'music', label: '全部歌曲' }, { type: 'star', icon: 'star', label: '星标' },
   { type: 'recent', icon: 'clock', label: '最近添加' }];
+const SFX_VIEWS = [{ type: 'all', icon: 'sfx', label: '全部音效' }, { type: 'star', icon: 'star', label: '星标' }];
+const SEARCH = { music: '搜索歌名、歌手', sfx: '搜索音效名、分类' };
+const navHtml = (views) => views.map((v) => `<a class="nav-item" data-view="${v.type}" role="button" tabindex="0">`
+  + `${icon(v.icon)}${v.label}<span class="nav-item-count"></span></a>`).join('');
 const NAME_MAX = 8;                                        // 和服务那边一样：左边栏放得下的长度
 
 /** on：{ mode(m), query(词), view(视图), createMood(名字) → Promise<做成没有>, renameMood(编号, 名字) → Promise<做成没有>,
@@ -19,16 +24,19 @@ export function mountSidebar(el, on) {
     <div class="brand"><span class="brand-logo">${LOGO}</span><b>hiSound</b></div>
     <div class="segmented" role="tablist" aria-label="音乐和音效" style="--segmented-count: ${MODES.length}">
       ${MODES.map((m) => `<button class="segmented-item" role="tab" data-mode="${m.mode}" aria-controls="${m.panel}">${m.label}</button>`).join('')}</div>
-    <label class="search-field" data-for="music">${icon('search')}
-      <input type="search" placeholder="搜索歌名、歌手" aria-label="搜索歌名、歌手" autocomplete="off" spellcheck="false"><kbd class="kbd">⌘F</kbd></label>
-    <nav class="app-nav" data-for="music">${VIEWS.map((v) => `<a class="nav-item" data-view="${v.type}" role="button" tabindex="0">`
-      + `${icon(v.icon)}${v.label}<span class="nav-item-count"></span></a>`).join('')}</nav>
+    <label class="search-field">${icon('search')}
+      <input type="search" placeholder="${SEARCH.music}" aria-label="${SEARCH.music}" autocomplete="off" spellcheck="false"><kbd class="kbd">⌘F</kbd></label>
+    <nav class="app-nav" data-for="music">${navHtml(VIEWS)}</nav>
     <div class="sidebar-section-label" data-for="music"><span>情绪</span>
       <button class="icon-button" data-act="new-mood" title="新建情绪" aria-label="新建情绪">${icon('plus')}</button></div>
     <nav class="app-moods" data-for="music"></nav>
-    <nav class="app-nav" data-for="sfx"><a class="nav-item is-active" aria-current="page">${icon('sfx')}全部音效</a></nav>
+    <nav class="app-nav" data-for="sfx">${navHtml(SFX_VIEWS)}</nav>
+    <div class="sidebar-section-label" data-for="sfx"><span>分类</span></div>
+    <nav class="app-moods app-categories" data-for="sfx"></nav>
     <div class="app-sidebar-foot"></div>`;
-  const tabs = $$('.segmented-item', el), input = $('.search-field input', el), moodsEl = $('.app-moods', el);
+  const tabs = $$('.segmented-item', el), input = $('.search-field input', el), moodsEl = $('.app-moods[data-for="music"]', el);
+  const categoriesEl = $('.app-categories', el);
+  let lastCategories = null, lastMode = null;              // 分类名单没变就不重画；换了一边，搜索框换成那边搜的字
   let last = null;                                         // 上一次 paint 的内容：情绪名单没变就不重画（免得打断正在改名的输入框）
   let nextColor = 1;                                       // 新建的情绪会是第几种颜色（服务说了算，画输入框时先用上）
 
@@ -54,9 +62,11 @@ export function mountSidebar(el, on) {
   });
 
   const pick = (e) => {
-    const item = e.target.closest('[data-view], [data-mood]');
+    const item = e.target.closest('[data-view], [data-mood], [data-category]');
     if (!item || e.target.closest('.nav-item-input')) return;
-    on.view(item.dataset.view ? { type: item.dataset.view } : { type: 'mood', id: item.dataset.mood });
+    if (item.dataset.view) on.view({ type: item.dataset.view });
+    else if (item.dataset.mood) on.view({ type: 'mood', id: item.dataset.mood });
+    else on.view({ type: 'category', id: item.dataset.category });
   };
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="new-mood"]')) return api.newMood();
@@ -112,7 +122,8 @@ export function mountSidebar(el, on) {
   }
 
   const api = {
-    paint({ mode, view, counts, moods, moodColor, ready, total, hours }) {
+    /** sfx：音效页的 { view, counts: { all, star }, categories: [{ name, count }], ready, total }（规格-04）。 */
+    paint({ mode, view, counts, moods, moodColor, ready, total, hours, sfx, query = '' }) {
       nextColor = moodColor || 1;
       tabs.forEach((tab, i) => {
         const on = tab.dataset.mode === mode;
@@ -121,12 +132,29 @@ export function mountSidebar(el, on) {
         tab.tabIndex = on ? 0 : -1;
         if (on) $('.segmented', el).style.setProperty('--segmented-index', i);
       });
-      $$('[data-view]', el).forEach((a) => {
-        const active = view.type === a.dataset.view;
+      const paintNav = (part, v, n, on) => $$(`.app-nav[data-for="${part}"] [data-view]`, el).forEach((a) => {
+        const active = v.type === a.dataset.view;
         a.classList.toggle('is-active', active);
         a.toggleAttribute('aria-current', active);
-        $('.nav-item-count', a).textContent = ready ? counts[a.dataset.view] : '';
+        $('.nav-item-count', a).textContent = on ? n[a.dataset.view] : '';
       });
+      paintNav('music', view, counts, ready);
+      paintNav('sfx', sfx.view, sfx.counts, sfx.ready);
+      if (mode !== lastMode) {
+        lastMode = mode;
+        input.value = query;
+        input.placeholder = SEARCH[mode];
+        input.setAttribute('aria-label', SEARCH[mode]);
+      }
+      const categoriesKey = JSON.stringify([sfx.categories, sfx.ready, sfx.view]);
+      if (categoriesKey !== lastCategories) {
+        lastCategories = categoriesKey;
+        categoriesEl.innerHTML = sfx.categories.length ? sfx.categories.map((c) => {
+          const active = sfx.view.type === 'category' && sfx.view.id === c.name;
+          return `<a class="nav-item${active ? ' is-active' : ''}" data-category="${esc(c.name)}" role="button" tabindex="0"${active ? ' aria-current' : ''}>`
+            + `${icon('folder')}<span class="nav-item-label">${esc(c.name)}</span><span class="nav-item-count">${c.count}</span></a>`;
+        }).join('') : `<p class="app-sidebar-hint">${sfx.ready ? '音效库的子文件夹会列在这里' : ''}</p>`;
+      }
       const moodsKey = JSON.stringify([moods, ready && counts.moods, view]);
       if (moodsKey !== last && !$('.nav-item-input', moodsEl)) {
         last = moodsKey;
@@ -135,7 +163,8 @@ export function mountSidebar(el, on) {
           + `<span class="nav-item-label">${esc(m.name)}</span><span class="nav-item-count">${ready ? counts.moods[m.id] || 0 : ''}</span></a>`).join('')
           : '<p class="app-sidebar-hint">点右上角的 + 新建一个情绪，再把歌拖上来</p>';
       }
-      $('.app-sidebar-foot', el).textContent = ready && mode === 'music' ? `${total} 首 · ${hours} 小时` : '';
+      const foot = mode === 'music' ? ready && `${total} 首 · ${hours} 小时` : sfx.ready && sfx.total && `${sfx.total} 个音效`;
+      $('.app-sidebar-foot', el).textContent = foot || '';
     },
     focusSearch() {
       input.focus();

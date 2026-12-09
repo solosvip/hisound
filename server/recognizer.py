@@ -5,7 +5,7 @@
   Shazam().recognize(音频文件, 时长秒数)  认出来回一首（dict，见下），没认出来回 None。
       联网、取指纹出错抛 RecognizeError（带一句给人看的原因）；被识别服务拒绝抛 Refused（这时别的歌也不用再试了）。
       两次请求之间至少隔 5 秒；被限速（429）时按它说的等（最多 5 分钟）再试，三次都不行算被拒。
-  Shazam().duration(音频文件)  时长秒数（有 ffprobe 用它，没有用 macOS 自带的 afinfo）；读不出来（不是音频、坏了）抛 RecognizeError
+  Shazam().duration(音频文件)  时长秒数（怎么读见 server/audio_info.py）；读不出来（不是音频、坏了）抛 RecognizeError
   pick()  服务该用哪个：设了环境变量 HISOUND_FAKE_SHAZAM（一个查表文件）就用不联网的假识别，测试用；平常是 Shazam()
 认出来的一首：{ title, artist, album, date, label, genre, url, key, cover_url, cover: (图片内容, 扩展名) 或 None, attempt: 识别依据 }
 """
@@ -16,8 +16,6 @@ import email.utils
 import hashlib
 import json
 import os
-import re
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -29,9 +27,9 @@ import uuid
 import zlib
 from pathlib import Path
 
+import audio_info
+
 SHAZAM_CLI = '/usr/bin/shazam'
-FFPROBE = shutil.which('ffprobe') or '/opt/homebrew/bin/ffprobe'
-AFINFO = '/usr/bin/afinfo'                                          # macOS 自带的音频信息工具
 HEADERS = {'Content-Type': 'application/json', 'Accept': 'application/json',
            'X-Shazam-Platform': 'IPHONE', 'X-Shazam-AppVersion': '14.1.0', 'User-Agent': 'Shazam/14.1.0'}
 MAX_SAMPLE_SECONDS = 12                                            # 本机 shazam 命令取指纹的范围是 3 到 12 秒
@@ -51,14 +49,9 @@ class Refused(RecognizeError):
 
 def duration(path: Path) -> float:
     try:
-        if Path(FFPROBE).is_file():
-            r = subprocess.run([FFPROBE, '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', str(path)],
-                               capture_output=True, text=True, timeout=30)
-            return float(r.stdout.strip())
-        r = subprocess.run([AFINFO, str(path)], capture_output=True, text=True, timeout=30)
-        return float(re.search(r'estimated duration: ([\d.]+) sec', r.stdout).group(1))
-    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
-        raise RecognizeError('读不出这个文件的时长：可能不是音频，或者文件坏了') from None
+        return audio_info.duration(path)
+    except audio_info.AudioError as e:
+        raise RecognizeError(str(e)) from None
 
 
 def check_signature(raw: bytes) -> bytes:

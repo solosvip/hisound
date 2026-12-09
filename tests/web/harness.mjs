@@ -116,8 +116,9 @@ export function solidPng(rgb, size = 8) {
 
 /** 用假曲库起一个服务。coverPool：[[红, 绿, 蓝], …] 时开着封面池，池里放这几张纯色小图。
     认歌一律用不联网的假识别：shazam 是它的查表 {音频内容的 SHA256: { title, artist, … }}（见 server/recognizer.py 的 FakeShazam）。
-    jianying：{ 文件名: 内容 } 时当成剪映的缓存文件夹。返回 { url, stop() }；起不来时临时文件已经清掉。 */
-export async function startServer(songs, { coverPool, shazam = {}, jianying } = {}) {
+    jianying：{ 文件名: 内容 } 时当成剪映的缓存文件夹。sfx：{ 相对路径: 秒数 } 时建一个音效库（本机设置 sfxLibrary），不给就是还没有音效库。
+    返回 { url, stop() }；起不来时临时文件已经清掉。 */
+export async function startServer(songs, { coverPool, shazam = {}, jianying, sfx } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'hisound-page-'));
   try {
     const lib = join(tmp, 'lib');
@@ -133,6 +134,13 @@ export async function startServer(songs, { coverPool, shazam = {}, jianying } = 
       settings.jianyingMusic = join(tmp, 'jianying');
       mkdirSync(settings.jianyingMusic);
       Object.entries(jianying).forEach(([name, content]) => writeFileSync(join(settings.jianyingMusic, name), content));
+    }
+    if (sfx) {
+      settings.sfxLibrary = join(tmp, 'sfx');
+      Object.entries(sfx).forEach(([rel, seconds]) => {
+        mkdirSync(dirname(join(settings.sfxLibrary, rel)), { recursive: true });
+        writeFileSync(join(settings.sfxLibrary, rel), silentWav(seconds));
+      });
     }
     mkdirSync(join(tmp, 'data'));
     writeFileSync(join(tmp, 'data', 'settings.json'), JSON.stringify(settings));

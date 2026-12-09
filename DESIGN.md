@@ -342,6 +342,8 @@ components:
     textColor: "{colors.on-surface-variant}"
     typography: "{typography.body-sm}"
     width: "{spacing.control-height}"
+  sfx-item-duration:
+    width: 48px
   list-item-marks:
     textColor: "{colors.primary}"
     size: "{spacing.icon-sm}"
@@ -638,6 +640,10 @@ components:
   四个按钮（星标、在访达中显示、加入比较区、永久删除）平时只露出点亮的，鼠标移上来才全部出来；删除键悬停时变红（`icon-button-danger-hover`）。
   按钮收起时看不到哪些点亮了：加了星标、在比较区里的，时长左边留一个朱红的小图标（`list-item-marks`，`icon-sm` 12），
   鼠标移上来按钮浮出时让开（2026-12-09 维护者定）。
+- 音效页（规格-04）和音乐用同一种行：封面那格是音效图标（和没有封面的歌一样的浅灰底），第二行是分类，没有情绪那一格，
+  按钮是星标、在访达中显示、永久删除（没有比较区）；时长写到 0.1 秒（「0.8 秒」「12.4 秒」，一分钟以上照歌的写法），所以时长那一列放宽到 `sfx-item-duration` 48。
+  左边栏搜索框照旧，下面是「全部音效」「星标」，再下面「分类」一组：音效库里一个子文件夹一类，文件夹图标、名字、个数，和情绪一组排法一样；
+  顶栏没有「添加音乐」，排序菜单换成「最近放进来、名字、分类、时长」。音效页没有比较区，提示条浮在页面底部同样的位置。
 - 波形收起时，正在播的那首底下有一条细进度线（`line-strong` 粗），从歌名左边起，点它跳到那个位置。
 - 波形画成一根根竖条：条宽 `waveform-bar` 2、条距 `waveform-bar-gap` 3，两头是圆的，最安静的地方留一个圆点。
   这是画出来的图形（像图标的线宽），不是版面间距，所以不按 4 像素网格。

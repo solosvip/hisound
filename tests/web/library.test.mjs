@@ -1,7 +1,8 @@
 /* 列表的算法（web/app/library.js）：不碰页面，直接调。 */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { counts, durationLabel, indexDigits, isRecent, matches, RECENT_DAYS, SORTS, visibleSongs } from '../../web/app/library.js';
+import { categoryCounts, counts, durationLabel, effectItem, indexDigits, isRecent, matches, RECENT_DAYS, sfxDurationLabel, SORTS, UNSORTED,
+  visibleSongs } from '../../web/app/library.js';
 
 const at = (y, mo, d, h = 12) => new Date(y, mo - 1, d, h).getTime() / 1000;          // 本地时间 → 秒
 const song = (title, artist, added, extra = {}) => ({ id: title, title, artist, added, dur: 100, moods: [], ...extra });
@@ -95,5 +96,33 @@ describe('序号那一列按几位数算宽', () => {
 describe('每首显示的文字', () => {
   test('时长', () => {
     assert.deepEqual([0, 5, 65, 185.9, 3599, 3725].map(durationLabel), ['0:00', '0:05', '1:05', '3:05', '59:59', '1:02:05']);
+  });
+});
+
+describe('音效（规格-04）', () => {
+  const fx = (name, category, dur) => effectItem({ id: `fx-${name}`, name, category, dur, added: 0, file: `${name}.wav`, size: 1 });
+  const EFFECTS = [fx('嗖', '转场', 0.8), fx('上升', '转场', 3), fx('雨声', '环境', 12.4), fx('叮', UNSORTED, 1.2)];
+  const names = (list) => list.map((x) => x.name);
+
+  test('分类视图只看这一类；搜索名字和分类都算', () => {
+    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'category', id: '转场' }, query: '', sort: 'title', stars: {} })), ['上升', '嗖']);
+    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'all' }, query: '环境', sort: 'title', stars: {} })), ['雨声']);
+    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'star' }, query: '', sort: 'title', stars: { 'fx-叮': 1 } })), ['叮']);
+  });
+
+  test('按时长排长的在前，按分类排同一类挨着', () => {
+    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'all' }, query: '', sort: 'dur', stars: {} })), ['雨声', '上升', '叮', '嗖']);
+    const byCategory = visibleSongs(EFFECTS, { view: { type: 'all' }, query: '', sort: 'artist', stars: {} }).map((x) => x.category);
+    assert.deepEqual(byCategory.filter((c, i) => c !== byCategory[i - 1]).length, 3, '每一类只出现一段');
+  });
+
+  test('左边栏的分类和个数：按名字排，「未分类」最后', () => {
+    assert.deepEqual(categoryCounts(EFFECTS), [{ name: '环境', count: 1 }, { name: '转场', count: 2 }, { name: UNSORTED, count: 1 }]);
+    assert.deepEqual(categoryCounts([]), []);
+  });
+
+  test('时长：一分钟以内到 0.1 秒，再长照歌的写法', () => {
+    assert.deepEqual([0, 0.04, 0.16, 0.8, 12.44, 59.94, 59.96, 65].map(sfxDurationLabel),
+      ['0.0 秒', '0.0 秒', '0.2 秒', '0.8 秒', '12.4 秒', '59.9 秒', '1:00', '1:05']);
   });
 });

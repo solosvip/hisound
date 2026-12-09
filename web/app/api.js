@@ -28,6 +28,8 @@ const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Conte
 /** 曲库：{ songs: [{ id, title, artist, album, date, dur, added, src, file 音频文件名, size, hasCover, coverKey 用的是哪张封面,
     moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }], coverPool 开没开封面池 } */
 export const loadLibrary = () => getJson('/api/songs');
+/** 音效库（规格-04）：{ folder 在哪, exists 在不在, effects: [{ id, name, category, dur, added, file, size }] }。 */
+export const loadSfx = () => getJson('/api/sfx');
 
 /** 一首的波形：120 个 0~100 的整数。 */
 export const loadPeaks = (id) => getJson(`/api/peaks/${enc(id)}`);

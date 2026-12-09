@@ -215,6 +215,7 @@ button:disabled { cursor: default; }
   font: var(--list-item-index-font); color: var(--list-item-index-color); }
 .list-item.is-selected .list-item-index { color: var(--list-item-selected-index-color); }
 .list-item-duration { width: var(--list-item-duration-width); font: var(--list-item-duration-font); color: var(--list-item-duration-color); }
+.sfx-item .list-item-duration { width: var(--sfx-item-duration-width); } /* 音效的时长写到 0.1 秒（「12.4 秒」），比歌的「3:05」宽 */
 /* 等宽数字要写在 font 后面：font 简写会把它重置掉 */
 .list-item-index, .list-item-duration { flex: none; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .list-item .waveform { display: none; flex: 1 1 0; min-width: 0; }

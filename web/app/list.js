@@ -10,8 +10,9 @@ import { measure } from './reorder.js';
 
 const HOVER_DELAY = 80;                                    // 鼠标停这么久（毫秒）才开始放，划过去的不算
 
-/** on：{ hoverOn() 悬停试听开着没有, play(id, t), stop(), leave() 鼠标离开列表, act(动作, ids), menu(ids, x, y), retry() } */
-export function mountList(el, on) {
+/** on：{ hoverOn() 悬停试听开着没有, play(id, t), stop(), leave() 鼠标离开列表, act(动作, ids), menu(ids, x, y), retry() }
+    opts：画音效时换掉的几样（规格-04）——html(项, moodOf) 一行的 HTML、time(秒) 时长的字、many(个数) 拖好几个时跟着鼠标的字。 */
+export function mountList(el, on, { html = rowHtml, time = durationLabel, many = (n) => `${n} 首歌` } = {}) {
   let shown = [];                                          // 现在列表里的歌（带序号）
   const sel = new Set();
   let anchor = null, hoverTimer = 0, playingId = null, stillUntil = 0;
@@ -88,7 +89,7 @@ export function mountList(el, on) {
     if (!row) return;
     clearTimeout(hoverTimer);
     const ids = targets(row.dataset.id), first = shown.find((s) => s.id === ids[0]), held = shown.find((s) => s.id === row.dataset.id);
-    const label = ids.length > 1 ? `${ids.length} 首歌` : first?.title || '';
+    const label = ids.length > 1 ? many(ids.length) : first?.title || '';
     startDrag(e, ids, first?.hasCover ? thumbUrl(first) : '', label, held && { name: held.file, url: audioUrl(held.id) });
   });
 
@@ -101,7 +102,7 @@ export function mountList(el, on) {
       const here = new Set(songs.map((s) => s.id));
       [...sel].forEach((id) => here.has(id) || sel.delete(id));
       const old = new Map($$(':scope > .list-item[data-id]', el).map((r) => [r.dataset.id, r]));
-      const looks = songs.map(look), htmls = songs.map((s, i) => rowHtml(s, looks[i].moodOf));
+      const looks = songs.map(look), htmls = songs.map((s, i) => html(s, looks[i].moodOf));
       const rows = songs.map((s, i) => (drawn.get(old.get(s.id)) === htmls[i] ? old.get(s.id) : null));
       const fresh = rows.flatMap((r, i) => (r ? [] : [i]));
       if (fresh.length) {
@@ -143,7 +144,7 @@ export function mountList(el, on) {
       if (playingId && playingId !== id) {
         const old = rowOf(playingId);
         old?.classList.remove('is-playing');
-        if (old) $('.list-item-duration', old).textContent = durationLabel(+old.dataset.dur);
+        if (old) $('.list-item-duration', old).textContent = time(+old.dataset.dur);
       }
       playingId = id || null;
       const row = playingId && rowOf(playingId);
@@ -153,7 +154,7 @@ export function mountList(el, on) {
       const frac = t / (dur || +row.dataset.dur || 1);
       setProgress($('.waveform', row), frac);
       setProgress($('.list-item-progress', row), frac);
-      $('.list-item-duration', row).textContent = durationLabel(t);
+      $('.list-item-duration', row).textContent = time(t);
     },
     /** 选中的歌（按列表顺序）。 */
     selected: () => shown.filter((s) => sel.has(s.id)).map((s) => s.id),
