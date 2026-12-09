@@ -2,7 +2,7 @@
 
 给剪视频的人用的本机音乐库工具：把整理好的音乐摆成一排，鼠标移上去就从头试听，挑中了在访达里显示，拖进剪映或剪辑软件。
 
-> **状态：早期原型。** 网页界面已经按设计规范重做好（列表、情绪、比较区、音效库、添加音乐）；Swift 原生外壳还没做。下面「现在能做什么」只写已经能用的部分。
+> **状态：早期原型。** 网页界面已经按设计规范重做好（列表、情绪、比较区、音效库、添加音乐），有 Mac App（窗口里是同一个页面）。下面「现在能做什么」只写已经能用的部分。
 
 A local music-library browser for video editors: hover a track to audition it from the start, reveal the file in Finder, drag it into your editor. Early prototype, macOS only. See [English summary](#english) below.
 
@@ -27,10 +27,6 @@ A local music-library browser for video editors: hover a track to audition it fr
   只有你确认永久删除的音效才从磁盘上删掉那一个文件（不进废纸篓、无法恢复，`data/deleted.log` 里记一行）
 - 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
 
-## 计划中
-
-- Swift 原生外壳（不用开浏览器，拖出去的是原文件而不是副本）
-
 ## 快速开始
 
 需要 macOS、Python 3（只用标准库）和 [ffmpeg](https://ffmpeg.org/)（生成波形用，`brew install ffmpeg`）。
@@ -43,7 +39,24 @@ python3 -I server/server.py /path/to/your/library
 
 然后用浏览器打开 <http://127.0.0.1:4391/>。服务只监听本机（127.0.0.1），不联网。曲库路径也可以用环境变量 `HISOUND_LIBRARY` 指定。
 
-左上角可以切「音乐｜音效」（音效库放在哪见下面「音效库」）。把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome。
+左上角可以切「音乐｜音效」（音效库放在哪见下面「音效库」）。在浏览器里把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome；
+用下面的 Mac App 拖出去的是曲库里的原文件，选中几首就拖几个。
+
+### Mac App（推荐）
+
+不用开终端和浏览器：双击 hiSound 打开一个窗口，里面是同一个页面；打开时自己启动服务，关掉窗口就退出、服务跟着停。
+
+```bash
+python3 scripts/app/build_app.py --install   # 做出 hiSound.app，放进 ~/Applications（要 Xcode 或 Command Line Tools）
+```
+
+- 第一次打开让你选曲库文件夹，以后记住；菜单「hiSound › 换曲库文件夹…」可以换，「看服务日志」打开 `data/server.log`。
+- 程序文件夹在「文稿」里的话，macOS 会问一次能不能访问「文稿」，点「允许」（每次重做 App 可能要再点一次）。
+- App 用的是这个程序文件夹里的服务和网页（`docs/adr/0001-…`）：更新代码后重开 App 就是新的；只有 `app/` 里的 Swift 改了、或程序文件夹挪了地方，才要重新运行上面那条命令。
+- 4391 上已经有 hiSound 在跑（比如在终端里开的），App 直接用它，退出时也不停它。服务被停掉后，App 等三秒，没人重开就自己重新启动。
+- 要用的 python3 是 3.10 以上的（Homebrew 装的就行）；想指定别的：`defaults write io.github.hisound.app python /path/to/python3`。
+- 开发时可以用假曲库打开：`build/hiSound.app/Contents/MacOS/hiSound --library <假曲库> --port 4394 --data <放运行记录的文件夹>`，
+  加 `--snapshot <图片.png>` 网页画好后把整个窗口存成一张图。
 
 星标、情绪、本机设置、改详情前的备份、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除、你在详情框里保存的歌名歌手专辑（和「恢复识别时的详情」），hiSound 不改曲库里的任何文件。
 
@@ -117,7 +130,7 @@ python3 scripts/check.py
 ```
 
 一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
-页面测试（`tests/web/`，要 Node 和 Chrome：用无头 Chrome 打开新页面来测，`tests/web/harness.mjs` 是底座）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
+页面测试（`tests/web/`，要 Node 和 Chrome：用无头 Chrome 打开新页面来测，`tests/web/harness.mjs` 是底座）、Mac App 的编译和 Swift 测试（`app/`，要 Xcode）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
 
 本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
 
@@ -164,6 +177,8 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 - A sound-effects library: switch to 音效 (sound effects) to browse a folder of effects, one subfolder per category,
   with the same hover preview, search, stars, drag-out and permanent delete as songs. It defaults to a 音效库 folder next to your library.
 - Waveforms are generated with ffmpeg and cached locally.
+- A Mac app: `python3 scripts/app/build_app.py --install` builds `hiSound.app` (needs Xcode). It opens the same page in its own window,
+  starts and stops the server for you, and drags the original files (several at once) out of the window.
 - Your library is never changed, except by songs you add, a permanent delete you confirm, and title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
   Adding music is the only thing that goes online: a short audio fingerprint (not the audio) is sent to Shazam to identify each song.
 
@@ -172,7 +187,7 @@ python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1
 ```
 
 Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests.
-The metadata keys are listed in the Chinese section above. Planned: a native Swift shell.
+The metadata keys are listed in the Chinese section above.
 
 ## 协议 / License
 
