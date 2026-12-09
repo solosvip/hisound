@@ -1,4 +1,4 @@
-/* hiSound 的公用零件（续）：框和框里用的零件——确认框、详情框、输入框。
+/* hiSound 的公用零件（续）：框和框里用的零件——确认框、详情框、添加音乐框、输入框、勾选框。
    规矩和 components.css 一样：类名和 DESIGN.md 里的零件名一致，只引用 tokens.css 里的变量，状态用 is- 开头的类。
    一闪一闪的 pulse 动画定义在 components.css。 */
 
@@ -42,6 +42,58 @@
 .details-dialog .dialog-actions { align-items: center; }
 .details-dialog .dialog-actions .button-ghost { margin: 0 auto 0 calc(var(--spacing-md) * -1); }   /* 字和上面的详情左边对齐，悬停的底色往外伸 */
 
+/* ===== 添加音乐框：没有歌时一块虚线落点；有歌后上面一行按钮和进度，下面一首一行（56 高），行多了这一块自己滚 ===== */
+.import-dialog { display: flex; flex-direction: column; width: var(--import-dialog-width); max-height: calc(100vh - var(--spacing-xl) * 2); }
+.import-drop-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-md);
+  height: var(--import-drop-zone-height); margin-top: var(--spacing-lg); border: 1px dashed var(--color-outline-strong);
+  border-radius: var(--import-drop-zone-rounded); background: var(--import-drop-zone-background); color: var(--import-drop-zone-color);
+  font: var(--import-drop-zone-font); transition: border-color var(--motion-state-change); }
+.import-drop-zone > .icon { width: var(--spacing-xl); height: var(--spacing-xl); color: var(--color-on-surface-subtle); }
+.import-drop-zone > div { display: flex; gap: var(--spacing-sm); }
+.import-tools { display: flex; align-items: center; margin: var(--spacing-lg) 0 var(--spacing-sm) calc(var(--spacing-md) * -1); }   /* 图标和勾选框左边齐 */
+.import-progress { margin-left: auto; font: var(--import-item-status-font); color: var(--import-item-status-color); font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
+/* 列表左右各多出 4 给勾选框的焦点框（滚动的区域会把伸出去的部分裁掉），上下两条细线画在背景上，还是和标题一样宽 */
+.import-list { flex: 0 1 auto; min-height: calc(var(--import-item-height) * 2); max-height: var(--import-list-height); overflow-y: auto;
+  overscroll-behavior: contain; margin: 0 calc(var(--spacing-xs) * -1); padding: 0 var(--spacing-xs);
+  background: linear-gradient(var(--color-outline), var(--color-outline)) top / calc(100% - var(--spacing-xs) * 2) 1px no-repeat,
+    linear-gradient(var(--color-outline), var(--color-outline)) bottom / calc(100% - var(--spacing-xs) * 2) 1px no-repeat; }
+.import-item { display: flex; align-items: center; gap: var(--spacing-md); height: var(--import-item-height); color: var(--import-item-color); }
+.import-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-xs); }
+.import-item-title, .import-item-detail, .import-item-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-item-title { font: var(--import-item-font); letter-spacing: var(--import-item-letter-spacing); }
+.import-item-detail { font: var(--import-item-detail-font); color: var(--import-item-detail-color); }
+.import-item-detail:empty { display: none; }
+.import-item-file { display: block; margin-top: var(--spacing-xs); overflow: hidden; text-overflow: ellipsis; color: var(--import-item-muted-color); }
+.import-item-status { flex: none; width: var(--import-item-status-width); text-align: right; font: var(--import-item-status-font);
+  color: var(--import-item-status-color); }
+.import-item.is-muted :is(.import-item-title, .import-item-detail) { color: var(--import-item-muted-color); }
+.import-item.is-failed .import-item-detail { color: var(--import-item-error-color); }
+.import-item.is-working .cover > * { animation: pulse 1.4s ease-in-out infinite; }
+.import-item.is-playing .cover-eq { display: flex; }
+.import-item button.cover { transition: color var(--motion-state-change); }
+.import-item button.cover:hover { color: var(--color-on-surface); }
+.import-item-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--spacing-sm); }
+.import-dialog .error-message { margin-top: var(--spacing-lg); }
+.import-dialog .dialog-actions { align-items: center; }
+.import-dialog .dialog-actions .button-ghost { margin: 0 auto 0 calc(var(--spacing-md) * -1); }
+@media (prefers-reduced-motion: reduce) { .import-item.is-working .cover > * { animation: none; } }
+
+/* 从访达拖音频文件进窗口：整个窗口盖一层纸色，中间一块朱红虚线的白卡。不挡鼠标（拖放由窗口接） */
+.import-drop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; pointer-events: none; opacity: 0;
+  transition: opacity var(--motion-state-change); }
+.import-drop::before { content: ""; position: absolute; inset: 0; background: var(--import-drop-background); opacity: .92; }
+.import-drop.is-shown { opacity: 1; }
+.import-drop-target { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--spacing-sm);
+  width: var(--import-drop-target-width); height: var(--import-drop-target-height); border: var(--spacing-line-strong) dashed var(--color-primary);
+  border-radius: var(--import-drop-target-rounded); background: var(--import-drop-target-background); color: var(--import-drop-target-color);
+  box-shadow: var(--shadow-floating); transform: scale(.98); transition: transform var(--motion-surface-enter); }
+.import-drop.is-shown .import-drop-target { transform: none; }
+.import-drop-target .icon { box-sizing: content-box; width: var(--spacing-xl); height: var(--spacing-xl); padding: var(--spacing-md);
+  border-radius: var(--rounded-full); background: var(--color-primary-container); color: var(--color-primary); }
+.import-drop-target b { margin-top: var(--spacing-xs); font: var(--import-drop-target-font); letter-spacing: var(--import-drop-target-letter-spacing); }
+.import-drop-target span { font: var(--import-drop-hint-font); color: var(--import-drop-hint-color); }
+
 /* ===== 输入框：上面一行小字标签，下面一条胶囊框；聚焦时和搜索框一样描朱红 ===== */
 .text-field { display: flex; flex-direction: column; gap: var(--spacing-xs); }
 .text-field-label { font: var(--text-field-label-font); letter-spacing: var(--text-field-label-letter-spacing); color: var(--text-field-label-color); }
@@ -51,3 +103,17 @@
 .text-field input::placeholder { color: var(--text-field-placeholder-color); }
 .text-field input:disabled { color: var(--text-field-disabled-color); }
 .text-field.is-error input { box-shadow: inset 0 0 0 1px var(--color-error), 0 0 0 3px var(--color-error-container); }
+
+/* ===== 勾选框：16 见方，勾上是朱红底白勾；点击范围靠透明外扩补到 44 ===== */
+.checkbox { position: relative; flex: none; display: grid; place-items: center; width: var(--checkbox-size); height: var(--checkbox-size); }
+.checkbox::after { content: ""; position: absolute; inset: calc((var(--checkbox-size) - var(--spacing-hit-target)) / 2); cursor: pointer; }
+.checkbox input { appearance: none; position: absolute; inset: 0; border-radius: var(--checkbox-rounded); cursor: pointer;
+  background: var(--color-surface-container); box-shadow: inset 0 0 0 1px var(--color-outline-strong);
+  transition: background-color var(--motion-state-change), box-shadow var(--motion-state-change); }
+.checkbox input:checked { background: var(--checkbox-checked-background); box-shadow: none; }
+.checkbox .icon { position: relative; width: var(--spacing-icon-sm); height: var(--spacing-icon-sm); stroke-width: 2.5; color: var(--checkbox-checked-color);
+  pointer-events: none; opacity: 0; transform: scale(.6); transition: opacity var(--motion-state-change), transform var(--motion-state-change); }
+.checkbox input:checked + .icon { opacity: 1; transform: none; }
+.checkbox:has(input:disabled)::after { cursor: default; }
+.checkbox input:disabled { cursor: default; background: var(--color-surface-sunken); box-shadow: inset 0 0 0 1px var(--color-outline); }
+.checkbox input:disabled:checked { background: var(--color-outline-strong); box-shadow: none; }

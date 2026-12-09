@@ -98,6 +98,8 @@ button:disabled { cursor: default; }
 .button-primary:hover, .button-primary.is-hover { filter: brightness(1.25); }
 .button-primary:active, .button-primary.is-pressed { transform: translateY(1px); }
 .button-primary.is-loading { cursor: progress; filter: none; transform: none; }
+.button-primary:disabled:not(.is-loading) { background: var(--color-surface-container-high); color: var(--button-primary-disabled-color); box-shadow: none;
+  filter: none; transform: none; }
 
 /* 红色的确认：只给找不回来的动作（确认框里的「永久删除」） */
 .button-danger { position: relative; display: inline-flex; align-items: center; height: var(--button-danger-height); padding: 0 var(--spacing-lg);

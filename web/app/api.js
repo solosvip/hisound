@@ -70,3 +70,25 @@ export const setCover = (id, image) => postJson('/api/cover/set', { id, image })
 /** 情绪的动作：create（name）、rename（mood, name）、remove（mood）、put / take（mood, ids）。
     回全部情绪和每首的归属 { moods, songs: {歌的编号: [情绪编号]} }，新建时还有 mood。 */
 export const moodAction = (action, args) => postJson('/api/moods', { action, ...args });
+
+/** 添加音乐（工单-019、020）。这一批待添加的：{ jobs: [{ id, name 原文件名, state, title, artist, album, hasCover, error, song }] }。
+    state：waiting 等着认、identifying 在认、found 认出来了、unknown 没认出来、exists 曲库里已经有了、failed 出错、added 加进去了。 */
+export const loadImport = async () => (await getJson('/api/import')).jobs;
+
+/** 传一个拖进来、选好的文件（原样传），排进去认，回这一项。不是音频、太大时抛出原因。 */
+export const uploadImport = async (file) => (await request(`/api/import/upload?name=${enc(file.name)}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })).job;
+
+/** 剪映缓存里曲库还没有的歌排进去认：回 { found 新排进去几首, jobs }。找不到剪映的缓存文件夹时抛出原因。 */
+export const importFromJianying = () => postJson('/api/import/jianying', {});
+
+/** 把勾上的加进曲库：items 是 [{ id, title, artist }]（歌名歌手只有没认出来的才用）。
+    回 { added: [加进去的歌的编号], notes: {项的编号: 没加成的原因}, jobs }；一首都没加成时抛出原因。 */
+export const addImported = (items) => postJson('/api/import/add', { items });
+
+/** 清掉这一批里还没加进曲库的，回剩下的（正在认的那首留着）。 */
+export const clearImport = async () => (await postJson('/api/import/clear', {})).jobs;
+
+/** 试听待添加的那一首、看它的封面。 */
+export const importAudioUrl = (id) => `/api/import/audio/${enc(id)}`;
+export const importCoverUrl = (id) => `/api/import/cover/${enc(id)}`;

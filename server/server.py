@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、换封面、删歌。
 只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
-会改曲库的只有两处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
-改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py）。换封面不写曲库：记在封面池的分配记录里（工单-018）。
-本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
+会改曲库的只有三处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
+改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py），添加新歌（复制进曲库、原文件不动，工单-019，见 server/song_import.py）。
+换封面不写曲库：记在封面池的分配记录里（工单-018）。
+本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py；
+"jianyingMusic": "<文件夹>" 换「从剪映缓存找新歌」去哪找。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
 import hashlib
@@ -17,7 +19,7 @@ import traceback
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 ROOT = Path(__file__).resolve().parent.parent                      # 仓库根目录
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
@@ -25,6 +27,8 @@ from cover_pool import CoverPool  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
+from recognizer import pick as pick_recognizer  # noqa: E402
+from song_import import HOW_MANUAL, ImportRefused, Importer, handle as import_action  # noqa: E402
 from song_details import DetailsRefused, SongDetails  # noqa: E402
 import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
@@ -42,7 +46,8 @@ MEDIA = MediaCache(DATA / 'cache' / 'thumbs', DATA / 'cache' / 'peaks')   # 缩�
 MAX_BODY = 16 * 1024
 MAX_IMAGE = 30 * 1024 * 1024                                        # 换封面时传来的图片最大 30 MB（工单-018）
 WRITES = ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore',
-          '/api/cover/shuffle', '/api/cover/upload', '/api/cover/set')
+          '/api/cover/shuffle', '/api/cover/upload', '/api/cover/set', '/api/import/upload', '/api/import/jianying', '/api/import/add',
+          '/api/import/clear')
 _state_lock = threading.Lock()
 
 
@@ -65,7 +70,7 @@ def scan():
         except (KeyError, ValueError, TypeError):
             added = d.stat().st_mtime
         how = str(j.get('识别方式') or '')
-        src = '手动确认' if '听歌识曲台' in how else '网易云指纹' if j.get('网易云歌曲编号') else 'QQ 音乐' if j.get('QQ音乐歌曲编号') else 'Shazam'
+        src = '手动确认' if '听歌识曲台' in how or how == HOW_MANUAL else '网易云指纹' if j.get('网易云歌曲编号') else 'QQ 音乐' if j.get('QQ音乐歌曲编号') else 'Shazam'
         songs[d.name] = {
             'id': d.name, 'title': str(j.get('歌名') or d.name), 'artist': str(j.get('歌手') or ''), 'album': str(j.get('专辑') or ''),
             'date': str(j.get('发行日期') or '')[:10], 'dur': float(j.get('音频时长秒数') or 0), 'added': added, 'src': src,
@@ -104,6 +109,12 @@ def load_settings():
 
 _pool_dir = load_settings().get('coverPool')
 POOL = CoverPool(_pool_dir if isinstance(_pool_dir, str) and _pool_dir.strip() else None, DATA / 'cover-pool')
+
+
+_jianying = load_settings().get('jianyingMusic')
+JIANYING = Path(_jianying).expanduser() if isinstance(_jianying, str) and _jianying.strip() \
+    else Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music'          # 剪映专业版放用过的音乐的地方
+IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
 
 
 def cover_of(song):
@@ -289,6 +300,14 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/cover-image/'):                       # 换封面时框里预览的那张（还没保存）
             f = POOL.image(path[len('/cover-image/'):])
             return self._file(f, 'image/jpeg') if f else self._send(404, b'not found', 'text/plain')
+        if path == '/api/import':
+            return self._json(200, {'jobs': IMPORTER.jobs()})
+        for prefix, find in (('/api/import/audio/', IMPORTER.audio), ('/api/import/cover/', IMPORTER.cover)):
+            if path.startswith(prefix):                             # 待添加的那一首：试听、看封面
+                f = find(unquote(path[len(prefix):]))
+                if not f:
+                    return self._send(404, b'not found', 'text/plain')
+                return self._audio(f) if 'audio' in prefix else self._file(f, 'image/png' if f.suffix == '.png' else 'image/jpeg')
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
@@ -368,6 +387,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, b'forbidden', 'text/plain')
         if path == '/api/cover/upload':
             return self._json(*self._upload())
+        if path == '/api/import/upload':
+            return self._json(*self._import_upload())
         n = self._length()
         if n <= 0 or n > MAX_BODY:
             self.close_connection = True
@@ -379,6 +400,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {'ok': False, 'error': '不是有效的 JSON'})
         if path == '/api/moods':
             return self._json(*mood_action(MOODS, body, songs_cached()))
+        if path.startswith('/api/import/'):
+            return self._json(*import_action(IMPORTER, path, body, refresh=lambda: songs_cached(force=True)))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
         known = songs_cached()
         ids = [str(i) for i in raw_ids[:200] if str(i) in known]
@@ -416,6 +439,16 @@ class Handler(BaseHTTPRequestHandler):
         return (200, {'ok': True, 'image': fp}) if fp else (415, {'ok': False, 'error': '这个文件打不开，不是图片？'})
 
 
+    def _import_upload(self):
+        """添加音乐：拖进来、选的一个文件原样传来（文件名在地址的 name= 里），存好排进去认。回 (状态码, 回给界面的)。"""
+        name = (parse_qs(self.path.split('?', 1)[1]) if '?' in self.path else {}).get('name', [''])[0]
+        try:
+            return 200, {'ok': True, 'job': IMPORTER.upload(name, self.rfile, self._length())}
+        except ImportRefused as e:
+            self.close_connection = True                            # 可能没读完：不能接着用这条连接
+            return 409, {'ok': False, 'error': str(e)}
+
+
 class LocalServer(ThreadingHTTPServer):
     """标准库的 HTTPServer 绑好端口后会反查 127.0.0.1 的主机名，查完才开始监听；DNS 慢时（断网、代理接管 DNS）要卡几十秒。
     这里不反查，主机名就用地址本身。"""
@@ -436,6 +469,7 @@ def main():
         sys.exit(f'端口 {PORT} 已被占用（可能已经在运行）：直接打开 http://127.0.0.1:{PORT}/')
     srv.daemon_threads = True
     POOL.prune()                                                    # 上次换封面时看过没选的副本：开始接请求之前清，不会清掉这次刚挑的
+    IMPORTER.clean()                                                # 上次添加音乐没加的存档、曲库里加到一半的隐藏文件夹
     threading.Thread(target=warm_covers, daemon=True).start()
     threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values())), daemon=True).start()
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)

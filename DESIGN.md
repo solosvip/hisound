@@ -214,6 +214,8 @@ components:
     typography: "{typography.title-md}"
     rounded: "{rounded.full}"
     height: "{spacing.control-height}"
+  button-primary-disabled:
+    textColor: "{colors.on-disabled}"
   button-danger:
     backgroundColor: "{colors.error}"
     textColor: "{colors.on-error}"
@@ -509,6 +511,55 @@ components:
     textColor: "{colors.on-surface-subtle}"
   text-field-disabled:
     textColor: "{colors.on-disabled}"
+  checkbox:
+    rounded: "{rounded.xs}"
+    size: "{spacing.icon-md}"
+  checkbox-checked:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+  import-dialog:
+    width: 560px
+  import-drop-zone:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.lg}"
+    height: 160px
+  import-list:
+    height: 336px
+  import-item:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+    height: 56px
+  import-item-detail:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+  import-item-status:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+    width: 96px
+  import-item-error:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.error}"
+  import-item-muted:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+  import-drop:
+    backgroundColor: "{colors.surface}"
+  import-drop-target:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.headline-sm}"
+    rounded: "{rounded.xl}"
+    width: 400px
+    height: 200px
+  import-drop-hint:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
   drag-ghost:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -576,7 +627,7 @@ components:
 
 - 4 像素网格：边距、间距、控件高度、图标外框、栏宽都是 4 的倍数；1 像素的细线、阴影参数、胶囊圆角例外。
 - 左边栏 232 宽；品牌下面是「音乐｜音效」两格切换（`segmented`：浅灰的槽里一块浮起来的白底，切换时滑过去），再往下是搜索和导航。
-  顶栏 56 高，放标题、排序、悬停试听、音量（「添加音乐」等添加新歌的流程做好再放，不放点了没反应的按钮）。
+  顶栏 56 高，放标题、添加音乐、排序、悬停试听、音量。
 - 列表一行并排两首；每首宽到放得下波形（内容宽 `waveform-show-min` 560，加上左右留白共 584）时才再多并排一首。
 - 一首里从左到右：序号 | 封面 | 歌名和歌手 | 情绪 | 波形 | 时长 | 四个按钮。
 - 序号按当前列表的顺序从 1 数起：左右并排的两首是 1、2，下一行 3、4。序号那一列的宽按曲库总首数的位数算（至少两位），
@@ -652,6 +703,18 @@ components:
   右下「取消」和「保存」（`button-primary`）；改过详情的歌，左下多一个「恢复识别时的详情」（`button-ghost`）。
 - **输入框（`text-field`）**：上面一行小字标签（`text-field-label`），下面一条 32 高的胶囊框，细描边；聚焦时和搜索框一样朱红描边加一圈浅朱红。
   内容不对（比如歌名空着）时描边变成错误红，框下面的出错条说为什么。正在保存时框不能改，字变浅（`text-field-disabled`）。
+- **勾选框（`checkbox`）**：16 见方、圆角 4，没勾是细描边的白方块，勾上是朱红底白勾（`checkbox-checked`）；不能勾时描边和勾都变浅。
+  点击范围靠透明外扩补到 44。
+- **添加音乐框（`import-dialog`）**：顶栏「添加音乐」弹出，和详情框一样宽 560，同一套遮罩、卡片、宋体标题。
+  还没有歌时是一块 160 高的虚线落点（`import-drop-zone`，比卡片深一档的纸色），中间「把音频文件拖到这里」，下面「选文件…」「从剪映缓存找新歌」。
+  有歌以后落点收起，这两个按钮挪到列表上面一行（`button-tool`），右边一句进度（在认第几首、认出几首）。
+  待添加的每首一行 56 高（`import-item`）：勾选框 | 40 的封面 | 歌名（13 号半粗）和「歌手 · 专辑」两行 | 右边一句状态（`import-item-status`，96 宽，右对齐）。
+  没认出来的：封面的位置是试听键（点了放这首，再点停），歌名、歌手是两个输入框，填了歌名自动勾上；
+  曲库里已经有的、出了错的：字变浅（`import-item-muted`），不能勾，出错的原因用错误红（`import-item-error`）写在第二行；正在认的那首封面一明一暗。
+  行多了列表这一块自己滚（最高 336，正好 6 行），上下各一条细线；框不超出窗口。
+  右下「关闭」和「加进曲库（N 首）」（`button-primary`，一首没勾时变浅、不能点：`button-primary-disabled`）；左下「清空列表」（`button-ghost`）。
+- **拖文件进窗口（`import-drop`）**：从访达拖音频文件到 hiSound 窗口任何地方，整个窗口盖一层纸色（92% 不透明），
+  中间一块 400×200 的白卡（`import-drop-target`，2 粗的朱红虚线），宋体写「松手添加到曲库」，下面一行小字。从列表里拖歌不出这层。
 - **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts

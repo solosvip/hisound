@@ -1,5 +1,5 @@
 /* 新页面的入口：搭骨架、读曲库，管着页面的状态（看哪一类、搜什么、怎么排、谁在放），把它交给左边栏、顶栏、列表、比较区去画；
-   页面上的动作（星标、情绪、比较、删除、改详情）在这里接到服务上。规格-01、规格-02。 */
+   页面上的动作（星标、情绪、比较、删除、改详情、添加音乐）在这里接到服务上。规格-01、规格-02、规格-03。 */
 import { $, $$ } from './dom.js';
 import { deleteSongs, loadLibrary, moodAction, OFFLINE, reveal, setStars, whenOffline } from './api.js';
 import { getPref, setPref } from './prefs.js';
@@ -14,6 +14,8 @@ import { mountTimeTip } from './timetip.js';
 import { openMenu } from './menu.js';
 import { confirmDialog } from './dialog.js';
 import { openDetails } from './details.js';
+import { openImport } from './import-dialog.js';
+import { mountImportDrop } from './import-drop.js';
 import { emptyHtml } from './rows.js';
 
 const pref = (name, ok, fallback) => (ok(getPref(name)) ? getPref(name) : fallback);
@@ -98,6 +100,7 @@ const sidebar = mountSidebar($('.app-sidebar'), {
   refresh: () => paintFrame(),
 });
 const topbar = mountTopbar($('.app-topbar'), [$('#list'), $('#sfx')], {
+  add: () => importing(),
   sort(key) {
     S.sort = key;
     setPref('sort', key);
@@ -161,9 +164,12 @@ function paintList(opts) {
   paintFrame();
 }
 
-async function load() {
-  S.status = 'loading';
-  paintList();
+/** 读曲库。quiet：已经有列表时悄悄换（加了新歌以后），不闪骨架；读不到就说一句，列表留着。 */
+async function load({ quiet = false } = {}) {
+  if (!quiet) {
+    S.status = 'loading';
+    paintList();
+  }
   try {
     const lib = await loadLibrary();
     S.songs = lib.songs.map((s) => ({ ...s, moods: s.moods || [] }));
@@ -176,6 +182,7 @@ async function load() {
     S.now = new Date();
     S.status = 'ready';
   } catch (e) {
+    if (quiet) return toast(e.message, { error: true });
     S.status = 'error';
     S.error = e.message;
   }
@@ -267,6 +274,16 @@ function detailsSaved(fresh, how) {
   compare.refresh();
   const said = { restore: `「${song.title}」恢复成了识别时的详情`, cover: `「${song.title}」换好了封面` };
   toast(said[how] || `改好了「${song.title}」`);
+}
+
+/** 添加音乐框（规格-03）：顶栏按钮、把音频文件拖进窗口都打开它；加进曲库以后悄悄刷新列表。 */
+const importing = () => openImport({ added: songsAdded, volume: () => S.volume });
+mountImportDrop({ enabled: () => S.mode === 'music', onFiles: (files) => importing().addFiles(files) });
+
+async function songsAdded(ids) {
+  await load({ quiet: true });
+  const one = ids.length === 1 && S.byId.get(ids[0]);
+  toast(one ? `「${one.title}」加进了曲库` : `加进曲库 ${ids.length} 首`);
 }
 
 /** 右键菜单：对这一首（或选中的几首）能做的事。 */

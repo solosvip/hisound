@@ -85,7 +85,11 @@ class RunningServer(unittest.TestCase):
         make_library(cls.lib)
         cls.prepare()
         cls.port = free_port()
-        env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port)}
+        fake = cls.tmp / 'fake-shazam.json'                       # 测试一律用不联网的假识别（查表，见 server/recognizer.py 的 FakeShazam）
+        if not fake.exists():
+            fake.write_text('{}')
+        env = {**os.environ, 'HISOUND_LIBRARY': str(cls.lib), 'HISOUND_DATA': str(cls.tmp / 'data'), 'HISOUND_PORT': str(cls.port),
+               'HISOUND_FAKE_SHAZAM': str(fake)}
         cls.proc = subprocess.Popen([sys.executable, '-I', str(SERVER)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         last_error = None
         for _ in range(100):

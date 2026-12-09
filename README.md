@@ -17,6 +17,9 @@ A local music-library browser for video editors: hover a track to audition it fr
 - 多选：按住 ⌘ 点选几首、按住 ⇧ 点选一段；在选中的歌上点右键，一起加星标、放进情绪、加入比较区或在访达中显示
 - 详情和封面：右键一首「详情和封面…」，看专辑、发行日期、文件、来源；改歌名、歌手、专辑（改之前先另存一份，能一键恢复识别时的详情）；
   换封面：「换一张」从封面池里随机换，「选图片…」或把图片拖到大封面上用自己的图，点保存才换（换了的封面记在 `data/cover-pool/`，不改曲库）
+- 添加音乐：顶栏「添加音乐」，或从访达把音频文件拖进窗口；也可以「从剪映缓存找新歌」，把剪映里用过、曲库里还没有的歌（按内容比）一次列出来。
+  hiSound 先认出歌名、歌手、专辑和封面，你勾好再「加进曲库」：复制一份进曲库，原文件不动；没认出来的边听边填歌名歌手。
+  曲库里已经有的（哪怕换了文件名）不会重复加。认过的结果记在 `data/import-results.json`，同一个文件不再问第二遍
 - 拖出去用：把一首直接拖到剪映、访达或桌面；也可以在访达中显示，定位到音频文件
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
 - 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
@@ -24,7 +27,6 @@ A local music-library browser for video editors: hover a track to audition it fr
 ## 计划中
 
 - 音效库（左上角已经能切到「音效」，页面还空着）
-- 添加新歌时自动识别
 - Swift 原生外壳（不用开浏览器，拖出去的是原文件而不是副本）
 
 ## 快速开始
@@ -60,6 +62,14 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
   （你在详情框里自己换过的封面也会一起没了）。
 - 在详情框里自己换过的封面（「换一张」挑的或你自己的图）以后不再变，删掉这项设置也还显示它。
 
+### 剪映缓存在别处（可选）
+
+「从剪映缓存找新歌」默认找剪映专业版的 `~/Movies/JianyingPro/User Data/Cache/music`。剪映装在别处的话，在 `data/settings.json` 里加一项再重启服务：
+
+```json
+{ "jianyingMusic": "~/某个文件夹/JianyingPro/User Data/Cache/music" }
+```
+
 ## 曲库格式
 
 曲库目录下，**每首歌一个文件夹**，文件夹名就是这首歌的编号：
@@ -82,6 +92,10 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
 | `音频时长秒数` | 时长 |
 | `识别时间` | ISO 时间，用作「入库时间」；缺省用文件夹修改时间 |
 | `识别方式` | 可选，只用来标注来源 |
+| `音频SHA256` | 可选，音频内容的指纹；添加音乐时靠它认「曲库里已经有了」，没写的现算 |
+
+在 hiSound 里添加的歌照原来的识别脚本归档：文件夹名用歌名（重了用「歌名 - 歌手」，再重加「 (2)」），
+音频改名成「歌名.扩展名」，封面存成「封面.jpg」这类，详情里另有专辑、唱片公司、Shazam 歌曲编号、原文件路径等。
 
 ## 检查与测试
 
@@ -103,7 +117,7 @@ python3 scripts/design/build_tokens.py   # 改了 DESIGN.md 之后运行：重�
 ```
 
 - `web/tokens.css`：由 DESIGN.md 生成的 CSS 变量，如 `--color-primary`、`--list-item-playing-color`。
-- `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量；框和框里的零件（确认框、详情框、输入框）在 `web/dialogs.css`。
+- `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量；框和框里的零件（确认框、详情框、添加音乐框、输入框、勾选框）在 `web/dialogs.css`。
 - 检查入口会查三件事：`tokens.css` 是不是由最新的 DESIGN.md 生成的；样式里有没有写死的颜色和尺寸（`scripts/design/check_style.py`）；
   Google 官方工具（`@google/design.md`，要联网）查 DESIGN.md 的格式和每个零件的文字对比度（`scripts/design/lint_design.py`）。
 
@@ -120,7 +134,9 @@ python3 scripts/ask/ask.py wait <页名>   # 等维护者点「交给 AI」，�
 
 ## 隐私
 
-不上传任何东西。音乐、封面和你的记录都留在你自己的电脑上，仓库里不包含任何音乐或封面图片。
+音乐、封面和你的记录都留在你自己的电脑上，仓库里不包含任何音乐或封面图片。
+只有一件事会联网：添加音乐时，为了认出歌名歌手，hiSound 用 macOS 自带的 `shazam` 命令从每首中间取最多 12 秒的声音指纹
+（一串特征值，不是音频本身），发给 Shazam 的接口，再下载它给的封面。不添加音乐就不联网；同一个文件认过一次就记住，不再发。
 
 ## English
 
@@ -130,8 +146,11 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 - Star tracks (starred ones sort first in every list), search, sort, see what was added in the last 30 days.
 - Make your own moods and drag tracks onto them; put up to 6 candidates in the compare area and switch between them at the same position.
 - Drag a track straight into your editor or Finder, or reveal the file in Finder.
+- Add music by dropping audio files on the window (or picking new songs from the CapCut/Jianying cache): hiSound identifies them,
+  you tick the ones to keep, and they are copied into your library in the same folder format. Originals are never touched.
 - Waveforms are generated with ffmpeg and cached locally.
-- Your library is never changed, except by a permanent delete you confirm and by title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
+- Your library is never changed, except by songs you add, a permanent delete you confirm, and title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
+  Adding music is the only thing that goes online: a short audio fingerprint (not the audio) is sent to Shazam to identify each song.
 
 ```bash
 python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
