@@ -64,15 +64,21 @@ function stateOf(it) {
     return sub && sub.items && !sub.items.includes(it.id) ? 'new' : 'unanswered';
   }
   if ((a.revision || 0) < (it.revision || 1)) return 'stale';
+  if (changedAfterSubmit(it)) return 'changed';
   if (it.kind === 'check') return a.pass === true ? 'pass' : 'fail';
   return 'answered';
 }
+/** 交给 AI 时这题已经在页上，之后答案又改了（还没存好的也算）：AI 读到的还是交的时候那份，要让用户看得出来。 */
+function changedAfterSubmit(it) {
+  const sub = answers.submitted, a = answerOf(it);
+  return !!sub && (sub.items || []).includes(it.id) && (pending.has(it.id) || (!!a.at && a.at > sub.at));
+}
 const CHIP = {
-  question: { unanswered: '未答', new: '新增', answered: '已答', stale: '题目改过，请再看' },
-  check: { unanswered: '未验', new: '新增', pass: '通过', fail: '没通过', stale: '题目改过，请再验' },
+  question: { unanswered: '未答', new: '新增', answered: '已答', stale: '题目改过，请再看', changed: '改过，还没交' },
+  check: { unanswered: '未验', new: '新增', pass: '通过', fail: '没通过', stale: '题目改过，请再验', changed: '改过，还没交' },
 };
 const asked = () => page.items.filter((it) => it.kind !== 'note');
-const isDone = (it) => ['answered', 'pass', 'fail'].includes(stateOf(it));
+const isDone = (it) => ['answered', 'pass', 'fail', 'changed'].includes(stateOf(it));
 function changedSinceSubmit() {
   const sub = answers.submitted;
   if (!sub) return true;
@@ -182,7 +188,9 @@ function thumb(src, label) {
   const media = isImage(src)
     ? h('img', { src: asset(src), alt: label, loading: 'lazy' })
     : h('iframe', { src: asset(src), title: label, sandbox: 'allow-scripts', tabindex: '-1' });
-  const box = h('div', { class: 'thumb' }, media, h('a', { href: asset(src), target: '_blank', rel: 'noopener', text: '放大看 ↗' }));
+  // 整张缩略图是一个链接：点它在新窗口放大看。它不在选项的 label 里，所以点它不会改选这个选项（工单-002）
+  const box = h('a', { class: 'thumb', href: asset(src), target: '_blank', rel: 'noopener', title: `放大看：${label}` },
+    media, h('span', { class: 'thumb-open', text: '放大看 ↗' }));
   new ResizeObserver(([e]) => box.style.setProperty('--scale', e.contentRect.width / 1280)).observe(box);
   return box;
 }
@@ -202,10 +210,9 @@ function renderQuestion(it, i) {
   for (const o of it.options) {
     const input = h('input', { type: multi ? 'checkbox' : 'radio', name: `q-${it.id}`, value: o.key, 'data-field': `${it.id}:${o.key}` });
     input.checked = (answerOf(it).choice || []).includes(o.key);
-    const card = h('label', { class: `opt${input.checked ? ' on' : ''}` },
-      input,
+    const card = h('div', { class: `opt${input.checked ? ' on' : ''}` },
       visual ? thumb(o.preview, o.label) : null,
-      h('div', { class: 'opt-body' },
+      h('label', { class: 'opt-body' }, input,
         h('div', { class: 'opt-top' }, h('span', { class: 'key', text: o.key }), h('span', { class: 'opt-label', text: o.label }),
           o.key === it.recommend ? h('span', { class: 'rec', text: '推荐' }) : null),
         o.detail ? h('p', { class: 'opt-detail', text: o.detail }) : null,

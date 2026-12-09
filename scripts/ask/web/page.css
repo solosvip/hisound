@@ -75,7 +75,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .chip { flex: none; display: inline-flex; align-items: center; height: var(--mark); padding: 0 var(--s3); border-radius: var(--r-pill);
   font: var(--t-mini); color: var(--ink-3); border: 1px solid var(--line); white-space: nowrap; }
 .chip.is-answered, .chip.is-pass { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
-.chip.is-stale { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.chip.is-stale, .chip.is-changed { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
 .chip.is-new { color: var(--accent-ink); background: var(--accent-soft); border-color: transparent; }
 .chip.is-fail { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
 .item .label { font: var(--t-mini); color: var(--ink-3); letter-spacing: .04em; margin: 0 0 var(--s2); }
@@ -84,7 +84,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .blocks::before { content: ""; width: var(--s2); height: var(--s2); border-radius: var(--r-pill); background: var(--warn); }
 .stale-note { font: var(--t-small); color: var(--warn); margin: calc(-1 * var(--s2)) 0 var(--s4); }
 
-/* 选项：整张卡都能点；有原型的选项顶上放缩略图 */
+/* 选项：点文字那块选它；有原型的选项顶上放缩略图，点缩略图是放大看，不改选项 */
 .options { display: grid; gap: var(--s3); margin: var(--s5) 0; }
 .options.visual { grid-template-columns: repeat(auto-fit, minmax(var(--opt-min), 1fr)); gap: var(--s4); }
 .opt { position: relative; display: block; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface);
@@ -93,7 +93,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .opt input { position: absolute; opacity: 0; pointer-events: none; }
 .opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .opt.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow); }
-.opt-body { padding: var(--s4) var(--s5); }
+.opt-body { display: block; padding: var(--s4) var(--s5); cursor: pointer; }
 .opt-top { display: flex; align-items: center; gap: var(--s3); }
 .key { flex: none; display: grid; place-items: center; width: var(--mark); height: var(--mark); border-radius: var(--r-pill);
   border: 1px solid var(--line-2); font: var(--t-mini); color: var(--ink-2); transition: all var(--fast); }
@@ -107,15 +107,18 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pc dt.pro::before { content: "+"; color: var(--ok); }
 .pc dt.con::before { content: "−"; color: var(--bad); }
 .pc dd { margin: 0; color: var(--ink-2); }
-.thumb { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.thumb { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line);
+  cursor: zoom-in; }
 .thumb iframe { position: absolute; top: 0; left: 0; width: var(--frame-w); height: var(--frame-h); border: 0; transform-origin: 0 0;
   transform: scale(var(--scale, .25)); pointer-events: none; background: var(--surface); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb a { position: absolute; right: var(--s2); top: var(--s2); font: var(--t-mini); color: var(--ink); background: var(--veil);
+.thumb-open { position: absolute; right: var(--s2); top: var(--s2); font: var(--t-mini); color: var(--ink); background: var(--veil);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: var(--r-pill);
   padding: var(--s1) var(--s3); opacity: 0; transition: opacity var(--fast); }
-.opt:hover .thumb a, .thumb a:focus-visible { opacity: 1; text-decoration: none; }
-@media (hover: none) { .thumb a { opacity: 1; } }
+.thumb:hover { text-decoration: none; }
+.thumb:hover .thumb-open, .thumb:focus-visible .thumb-open { opacity: 1; }
+.thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: none) { .thumb-open { opacity: 1; } }
 .why { border-left: 2px solid var(--accent); padding: var(--s1) 0 var(--s1) var(--s4); margin: 0 0 var(--s2); color: var(--ink-2); }
 .why b { color: var(--ink); font-weight: 600; }
 .default { font: var(--t-small); color: var(--ink-3); margin: 0 0 var(--s5); }

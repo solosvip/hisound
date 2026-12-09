@@ -84,19 +84,20 @@ async function stopProcess(proc) {
   await new Promise((r) => proc.once('exit', r));
 }
 
-/** 起一个服务进程，等它能回话。端口刚查到空、起的时候被别人占了，服务会退出：换个端口再试。起不来时进程已经停掉。 */
-async function launchServer(env) {
+/** 起一个服务进程，等它能回话：args(端口) 是 python 后面跟的命令，问 ready 这个地址回 200 就算起来了。
+    端口刚查到空、起的时候被别人占了，服务会退出：换个端口再试。起不来时进程已经停掉。 */
+async function launchServer(args, env, ready) {
   let log = '';
   for (let attempt = 0; attempt < 3; attempt++) {
     const port = await freePort();
-    const proc = spawn(process.env.PYTHON || 'python3', ['-I', join(ROOT, 'server', 'server.py')],
+    const proc = spawn(process.env.PYTHON || 'python3', args(port),
       { env: { ...env, HISOUND_PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] });
     log = '';
     proc.stderr.on('data', (d) => { log += d; });
     const url = `http://127.0.0.1:${port}`;
     for (let i = 0; i <= 100 && proc.exitCode === null; i++) {
       try {
-        if ((await fetch(`${url}/api/songs`)).ok) return { proc, url };
+        if ((await fetch(`${url}${ready}`)).ok) return { proc, url };
       } catch { /* 还没开始听 */ }
       await sleep(100);
     }
@@ -112,7 +113,8 @@ export async function startServer(songs) {
     const lib = join(tmp, 'lib');
     mkdirSync(lib);
     makeLibrary(lib, songs);
-    const { proc, url } = await launchServer({ ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data') });
+    const { proc, url } = await launchServer(() => ['-I', join(ROOT, 'server', 'server.py')],
+      { ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data') }, '/api/songs');
     return {
       url,
       async stop() {
@@ -122,6 +124,31 @@ export async function startServer(songs) {
     };
   } catch (error) {
     removeTemp(tmp);
+    throw error;
+  }
+}
+
+/** 起一个问答台（scripts/ask），页都放在临时文件夹里：pages 是 { 页名: { 'page.json': 内容, 其他文件名: 内容 } }。
+    返回 { url, home 临时文件夹, stop() }。问答台要从自己的文件夹里找模块，所以不加 -I。 */
+export async function startAsk(pages) {
+  const home = mkdtempSync(join(tmpdir(), 'hisound-ask-'));
+  try {
+    for (const [name, files] of Object.entries(pages)) {
+      mkdirSync(join(home, name));
+      for (const [file, body] of Object.entries(files)) writeFileSync(join(home, name, file), typeof body === 'string' ? body : JSON.stringify(body));
+    }
+    const { proc, url } = await launchServer((port) => [join(ROOT, 'scripts', 'ask', 'ask.py'), 'serve', '--port', String(port)],
+      { ...process.env, ASK_HOME: home }, '/api/pages');
+    return {
+      url,
+      home,
+      async stop() {
+        await stopProcess(proc);
+        removeTemp(home);
+      },
+    };
+  } catch (error) {
+    removeTemp(home);
     throw error;
   }
 }
