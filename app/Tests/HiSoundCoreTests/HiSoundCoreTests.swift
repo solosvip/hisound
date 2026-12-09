@@ -55,6 +55,10 @@ final class ServerLaunchTests: XCTestCase {
         XCTAssertEqual(launch.environment["HISOUND_FAKE_SHAZAM"], "/fake/table.json")
         XCTAssertEqual(launch.log.path, "/fake/data/server.log")
     }
+
+    func testOptionsItDoesNotKnowAreSkippedWithTheirValue() {
+        XCTAssertEqual(LaunchOptions(arguments: ["hiSound", "--weird", "/x", "--port", "4395"]), LaunchOptions(port: 4395), "不认得的不会被当成别的")
+    }
 }
 
 final class PortsTests: XCTestCase {
@@ -109,9 +113,28 @@ final class PortsTests: XCTestCase {
         XCTAssertTrue(Ports.isFree(port))
     }
 
-    func testRecognisesTheHiSoundPage() {
-        XCTAssertTrue(Ports.isHiSoundPage("<head><title>hiSound</title></head>"))
-        XCTAssertFalse(Ports.isHiSoundPage("<title>别的</title>"))
+    func testRecognisesHiSoundAndTheLibraryItServes() {
+        let answer = Data(#"{"library": "/Music/曲库", "paths": {}}"#.utf8)
+        XCTAssertEqual(Ports.hiSoundLibrary(in: answer), URL(fileURLWithPath: "/Music/曲库"))
+        XCTAssertNil(Ports.hiSoundLibrary(in: Data(#"{"paths": {}}"#.utf8)), "旧版服务没说曲库：当成不是（App 要用的它答不全）")
+        XCTAssertNil(Ports.hiSoundLibrary(in: Data("<title>hiSound</title>".utf8)), "别的程序、网页")
+        XCTAssertNil(Ports.hiSoundLibrary(in: Data(#"{"library": "/Music", "paths": []}"#.utf8)))
+    }
+}
+
+final class RestartBudgetTests: XCTestCase {
+    func testRestartsUpToThreeTimesAMinuteThenGivesUp() {
+        var budget = RestartBudget()
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        XCTAssertEqual((0..<4).map { budget.allow(at: start.addingTimeInterval(Double($0) * 10)) }, [true, true, true, false])
+    }
+
+    func testStopsLongerAgoThanAMinuteNoLongerCount() {
+        var budget = RestartBudget()
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        for second in [0.0, 10, 20] { XCTAssertTrue(budget.allow(at: start.addingTimeInterval(second))) }
+        XCTAssertTrue(budget.allow(at: start.addingTimeInterval(61)), "0 秒那次已经过了一分钟")
+        XCTAssertFalse(budget.allow(at: start.addingTimeInterval(62)))
     }
 }
 

@@ -18,13 +18,18 @@ public struct ServerLaunch: Equatable {
         env["HISOUND_PORT"] = String(port)
         // 从 App 打开时 PATH 只有系统的几个文件夹，找不到 Homebrew 装的 ffmpeg（画波形要用），补上
         let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-        env["PATH"] = (["/opt/homebrew/bin", "/usr/local/bin"].filter { !path.split(separator: ":").contains(Substring($0)) } + [path])
+        env["PATH"] = (PythonFinder.homebrew.filter { !path.split(separator: ":").contains(Substring($0)) } + [path])
             .joined(separator: ":")
         if let data = options.data { env["HISOUND_DATA"] = data.path }
         if let fake = options.fakeShazam { env["HISOUND_FAKE_SHAZAM"] = fake.path }
         environment = env
         directory = root
-        log = (options.data ?? root.appendingPathComponent("data")).appendingPathComponent("server.log")
+        log = Self.log(root: root, options: options)
+    }
+
+    /// 服务日志在哪：运行记录文件夹（默认程序文件夹的 data/）里的 server.log。App 自己的话也记在这里。
+    public static func log(root: URL, options: LaunchOptions) -> URL {
+        (options.data ?? root.appendingPathComponent("data")).appendingPathComponent("server.log")
     }
 }
 
@@ -50,14 +55,15 @@ public struct LaunchOptions: Equatable {
         self.init()
         var rest = arguments.dropFirst()[...]
         while let key = rest.popFirst() {
-            guard ["--library", "--port", "--data", "--fake-shazam", "--snapshot"].contains(key), let value = rest.popFirst() else { continue }
+            guard key.hasPrefix("--"), let value = rest.popFirst() else { continue }
             let url = URL(fileURLWithPath: (value as NSString).expandingTildeInPath).standardizedFileURL
             switch key {
             case "--library": library = url
             case "--port": port = Int(value)
             case "--data": data = url
+            case "--fake-shazam": fakeShazam = url
             case "--snapshot": snapshot = url
-            default: fakeShazam = url
+            default: break
             }
         }
     }

@@ -24,24 +24,28 @@ public enum Ports {
         return bound == 0
     }
 
-    /// 首页是不是 hiSound 的（看网页标题）。
-    public static func isHiSoundPage(_ html: String) -> Bool {
-        html.contains("<title>hiSound</title>")
+    /// 认 hiSound 用的是 App 本来就要用的那个接口（/api/originals，拖出原文件时问路径）：
+    /// 回话里有 paths 和 library 两样就是 hiSound，library 是它用的曲库文件夹。不是的回 nil。
+    public static func hiSoundLibrary(in answer: Data) -> URL? {
+        guard let object = try? JSONSerialization.jsonObject(with: answer) as? [String: Any], object["paths"] is [String: Any],
+              let library = object["library"] as? String, !library.isEmpty else { return nil }
+        return URL(fileURLWithPath: library)
     }
 
-    /// 问一下这个端口上的是不是 hiSound；问不通、不是都回 false。最多等 timeout 秒。
-    public static func hasHiSound(_ port: Int, timeout: TimeInterval = 1) -> Bool {
-        guard let url = URL(string: "http://127.0.0.1:\(port)/") else { return false }
+    /// 问一下这个端口上的是不是 hiSound，是就回它用的曲库；问不通、不是都回 nil。最多等 timeout 秒。
+    public static func hiSoundLibrary(on port: Int, timeout: TimeInterval = 1) -> URL? {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/api/originals") else { return nil }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let done = DispatchSemaphore(value: 0)
-        var found = false
+        let answer = Answer()
         URLSession.shared.dataTask(with: request) { data, response, _ in
-            found = (response as? HTTPURLResponse)?.statusCode == 200 && isHiSoundPage(String(decoding: data ?? Data(), as: UTF8.self))
-            done.signal()
+            answer.set((response as? HTTPURLResponse)?.statusCode == 200 ? data.flatMap(hiSoundLibrary(in:)) : nil)
         }.resume()
-        _ = done.wait(timeout: .now() + timeout + 0.5)
-        return found
+        return answer.wait(timeout + 0.5)
+    }
+
+    public static func hasHiSound(_ port: Int, timeout: TimeInterval = 1) -> Bool {
+        hiSoundLibrary(on: port, timeout: timeout) != nil
     }
 
     /// 用哪个端口、是不是已经有 hiSound 在上面跑。preferred 上有 hiSound 就用它；空着就用它；被别的占了往后找空的。都不行回 nil。
@@ -50,5 +54,21 @@ public enum Ports {
         if hasHiSound(preferred) { return (preferred, true) }
         if isFree(preferred) { return (preferred, false) }
         return fallbacks.first(where: isFree).map { ($0, false) }
+    }
+}
+
+/// 后台回来的答案：等它回来，等到时间到还没回就当没有（之后再回来也不改了）。
+private final class Answer: @unchecked Sendable {
+    private let lock = NSLock()
+    private let done = DispatchSemaphore(value: 0)
+    private var value: URL?
+
+    func set(_ answer: URL?) {
+        lock.withLock { value = answer }
+        done.signal()
+    }
+
+    func wait(_ seconds: TimeInterval) -> URL? {
+        done.wait(timeout: .now() + seconds) == .success ? lock.withLock { value } : nil
     }
 }

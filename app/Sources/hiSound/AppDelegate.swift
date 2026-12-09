@@ -15,6 +15,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build()
         let info = Bundle.main.object(forInfoDictionaryKey: AppRoot.infoKey) as? String
         guard let root = AppRoot.find(info: info, executable: Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])) else {
+            if let info, Self.isBlocked(URL(fileURLWithPath: info)) {      // 在「文稿」里、你点过「不允许」：不是挪走了
+                Alerts.noPermission(URL(fileURLWithPath: info))
+                return NSApp.terminate(nil)
+            }
             Alerts.fail("找不到 hiSound 的程序文件夹", detail: "App 记着的位置里没有 hiSound 的程序（可能挪走了）。在终端里到 hiSound 的文件夹，"
                         + "运行 python3 scripts/app/build_app.py 重新做一个 App。")
             return NSApp.terminate(nil)
@@ -33,8 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let tokens = Tokens(css: css)
         let window = MainWindow(tokens: tokens)
         self.window = window
+        window.page.onLoadFailed = { [weak self] error in self?.pageFailed(error) }
         window.show()
-        guard let library = options.library ?? LibraryFolder.remembered() ?? LibraryFolder.choose(firstTime: true, window: window.window) else {
+        guard let library = options.library ?? LibraryFolder.remembered() ?? LibraryFolder.choose(LibraryFolder.openingReason, window: window.window) else {
             return NSApp.terminate(nil)
         }
         start(library: library, root: root)
@@ -50,9 +55,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func loadPage(_ url: URL) {
-        guard let window else { return }
-        window.load(url) { [options] in
-            if let file = options.snapshot { WindowSnapshot.take(window.window, page: window.page, to: file) }
+        window?.load(url) { [weak window, options] in
+            if let file = options.snapshot, let window { WindowSnapshot.take(window.window, page: window.page, to: file) }
+        }
+    }
+
+    /// 服务在，网页却没打开（很少见）：别留一块空白，说一声。
+    private func pageFailed(_ error: Error) {
+        let answer = Alerts.ask("hiSound 的网页没打开", detail: "服务在跑，网页没打开：\(error.localizedDescription)", buttons: ["再试一次", "看服务日志", "退出"])
+        switch answer {
+        case 0: if let server { loadPage(server.base) }
+        case 1:
+            if let log = server?.launchLog { NSWorkspace.shared.open(log) }
+            pageFailed(error)
+        default: NSApp.terminate(nil)
+        }
+    }
+
+    /// 读不了这个文件夹是因为 macOS 不让（你点过「不允许」），不是它不在了。
+    private static func isBlocked(_ folder: URL) -> Bool {
+        do {
+            _ = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            return false
+        } catch let error as CocoaError {
+            return error.code == .fileReadNoPermission
+        } catch {
+            return false
         }
     }
 
@@ -76,18 +104,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // ---------- 菜单 ----------
 
     @objc func chooseLibrary(_ sender: Any?) {
-        guard let root, let server, let library = LibraryFolder.choose(firstTime: false, window: window?.window) else { return }
+        guard let root, let server else { return }
         guard server.owned else {
-            return Alerts.tell("换曲库要先关掉终端里开的服务", detail: "现在用的服务是在终端里开的，App 换不了它的曲库。"
-                               + "把终端里的服务停掉，再重开 hiSound。新的曲库已经记住了。")
+            return Alerts.tell("换曲库要先停掉终端里开的服务", detail: "现在用的服务是在终端里开的，App 换不了它的曲库。"
+                               + "把终端里的服务停掉（App 会自己接着开一个），再从这里换。")
         }
-        server.stop()
+        guard let library = LibraryFolder.choose(.change, window: window?.window) else { return }
         window?.showWaiting()
-        start(library: library, root: root)
+        server.stop { [weak self] in self?.start(library: library, root: root) }
     }
 
     @objc func revealLibrary(_ sender: Any?) {
-        guard let library = server?.library else { return }
+        guard let library = server?.served else { return }
         NSWorkspace.shared.activateFileViewerSelecting([library])
     }
 

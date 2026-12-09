@@ -90,6 +90,7 @@ class SfxServerTest(RunningServer):
         code, _, data = self.call('GET', f'/api/originals?id={quote("甲")}&id={fx["id"]}&id={quote("没有这首")}')
         paths = {i: str(Path(p).resolve()) for i, p in json.loads(data)['paths'].items()}
         self.assertEqual((code, paths), (200, {'甲': str((self.lib / '甲' / 'a.m4a').resolve()), fx['id']: str((self.sfx / '转场' / '嗖.wav').resolve())}))
+        self.assertEqual(Path(json.loads(data)['library']).resolve(), self.lib.resolve(), '也说曲库在哪（App 接上终端里开的服务时用）')
         self.assertEqual(self.call('GET', f'/api/originals?id={quote("甲")}', headers={'Host': f'evil.example:{self.port}'})[0], 403)
 
     def test_waveforms_are_looked_up_among_effects_too(self):

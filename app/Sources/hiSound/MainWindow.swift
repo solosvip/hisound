@@ -9,6 +9,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     let window: NSWindow
     let page: PageView
     private let titlebarHeight: CGFloat
+    private let strip = TitleStrip()
 
     init(tokens: Tokens) {
         let paper = tokens.rgb("--color-surface").map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1) }
@@ -31,7 +32,6 @@ final class MainWindow: NSObject, NSWindowDelegate {
 
         let content = NSView()
         window.contentView = content
-        let strip = TitleStrip()
         for view in [page, strip] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
@@ -66,9 +66,16 @@ final class MainWindow: NSObject, NSWindowDelegate {
         page.load(URLRequest(url: url))
     }
 
-    // 全屏时没有标题栏那一条，网页不用再让开
-    func windowDidEnterFullScreen(_ notification: Notification) { page.setTitlebarHeight(0) }
-    func windowDidExitFullScreen(_ notification: Notification) { page.setTitlebarHeight(titlebarHeight) }
+    // 全屏时没有标题栏那一条：网页不用再让开，拖窗口的那一条也收起来（不然挡着网页顶上那一截，点不到）
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        strip.isHidden = true
+        page.setTitlebarHeight(0)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        strip.isHidden = false
+        page.setTitlebarHeight(titlebarHeight)
+    }
 }
 
 /// 窗口最上面那一条：透明的，按住拖窗口；双击照系统设置（缩放、最小化或什么都不做）。

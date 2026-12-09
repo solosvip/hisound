@@ -338,8 +338,8 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
                                     'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor'],
                                     'coverPool': bool(POOL.folder)})
         if path == '/api/originals':                                # App 把歌、音效拖出窗口时拖原文件（规格-05）：编号 → 完整路径
-            ids = parse_qs(self.path.partition('?')[2]).get('id', [])[:200]
-            return self._json(200, {'paths': {i: str(t['_audio']) for i in ids if (t := track(i))}})
+            ids = parse_qs(self.path.partition('?')[2]).get('id', [])[:200]           # 也说曲库在哪：App 接上终端里开的服务时靠它认出是 hiSound、知道曲库
+            return self._json(200, {'library': str(LIB), 'paths': {i: str(t['_audio']) for i in ids if (t := track(i))}})
         if path.startswith('/api/details/'):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:

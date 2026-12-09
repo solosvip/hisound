@@ -6,20 +6,23 @@ import WebKit
 /// - 一打开就告诉网页「在 App 里」：<html> 加 is-app，写上标题栏那一条的高（--app-titlebar-height），网页据此让开。
 /// - 悬停试听不用先点一下页面就能出声（浏览器要先有一次点击才让放声音）。
 /// - 网页里「选文件」弹出系统的选文件框；点到别的网站的链接用默认浏览器打开，不在 App 里换页。
-/// - 拖歌、拖音效出窗口时拖的是曲库里的原文件（见 beginDraggingSession）。
+/// - 拖歌、拖音效出窗口时拖的是曲库里的原文件（DragOut.swift）。
+/// - 网页没打开（服务没回话）时说一声，不留一块空白。
 final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
     /// 服务的地址（http://127.0.0.1:端口/）。
     var server: URL?
     /// 网页第一次画好时调一次。
     var onShown: (() -> Void)?
-    private var pendingDrag: PendingDrag?
+    /// 网页没打开时调（给的是原因）。
+    var onLoadFailed: ((Error) -> Void)?
+    private var dragOut: DragOut?
 
     init(titlebarHeight: CGFloat, paper: NSColor) {
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
-        let script = "document.documentElement.classList.add('is-app');" + Self.titlebarScript(titlebarHeight)
-        config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController.addUserScript(Self.markScript(titlebarHeight))
         super.init(frame: .zero, configuration: config)
+        Self.legacyDragHook
         config.userContentController.add(MessageRelay(self), name: "hisound")
         uiDelegate = self
         navigationDelegate = self
@@ -32,44 +35,54 @@ final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("不从界面文件里建") }
 
-    private static func titlebarScript(_ height: CGFloat) -> String {
-        "document.documentElement.style.setProperty('--app-titlebar-height', '\(Int(height))px');"
+    /// 网页一打开（<html> 有了、别的还没开始）就跑：标上 is-app，写上标题栏那一条的高。
+    private static func markScript(_ height: CGFloat) -> WKUserScript {
+        let source = "document.documentElement.classList.add('is-app');"
+            + "document.documentElement.style.setProperty('--app-titlebar-height', '\(Int(height))px');"
+        return WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
 
+    /// 进出全屏时改那一条的高：眼前的网页马上改，以后重新载入也按新的高。
     func setTitlebarHeight(_ height: CGFloat) {
-        evaluateJavaScript(Self.titlebarScript(height))
+        let scripts = configuration.userContentController
+        scripts.removeAllUserScripts()
+        scripts.addUserScript(Self.markScript(height))
+        evaluateJavaScript("document.documentElement.style.setProperty('--app-titlebar-height', '\(Int(height))px');")
     }
 
-    // ---------- 拖出原文件 ----------
+    // ---------- 拖出原文件（DragOut.swift） ----------
 
-    /// 网页开始拖歌时说一声要拖哪几首（web/app/native.js）：马上去问服务它们的原文件在哪。
+    /// 网页开始拖歌时说一声要拖哪几首：马上去问服务它们的原文件在哪。
     fileprivate func received(_ message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], body["type"] as? String == "drag",
-              let ids = body["ids"] as? [String], !ids.isEmpty, let server, let url = Originals.request(base: server, ids: ids) else { return }
-        pendingDrag = PendingDrag(url: url, ids: ids)
+        guard let body = message.body as? [String: Any], body["type"] as? String == "drag", let ids = body["ids"] as? [String], let server else { return }
+        dragOut = DragOut(base: server, ids: ids)
     }
 
-    /// 网页里的拖动由 WebKit 交给系统时走到这里。网页刚说过要拖歌，就把要拖出去的东西换成这几首的原文件：
-    /// 拖到剪映、访达里放下的是曲库里的那个文件（不是副本），选中几首拖就是几个文件。
-    /// 在窗口里放到情绪、比较区上照旧（网页自己记着拖的是哪几首）。没问到路径就照 WebKit 原来的拖。
-    override func beginDraggingSession(with items: [NSDraggingItem], event: NSEvent, source: NSDraggingSource) -> NSDraggingSession {
-        let pending = pendingDrag
-        pendingDrag = nil
-        guard let pending, pending.isFresh, let first = items.first, let files = pending.files(waiting: 0.5), !files.isEmpty else {
-            return super.beginDraggingSession(with: items, event: event, source: source)
-        }
-        let dragged = files.enumerated().map { index, file -> NSDraggingItem in
-            let item = NSDraggingItem(pasteboardWriter: file as NSURL)
-            if index == 0 {
-                item.draggingFrame = first.draggingFrame
-                item.imageComponentsProvider = first.imageComponentsProvider   // 跟着鼠标的还是网页画的那块（封面和歌名）
-            } else {
-                item.setDraggingFrame(first.draggingFrame, contents: nil)
-            }
-            return item
-        }
-        return super.beginDraggingSession(with: dragged, event: event, source: source)
+    /// 取走网页刚说的那次拖歌的原文件；没有就回 nil（照 WebKit 原来的拖）。
+    private func takeOriginals() -> [URL]? {
+        defer { dragOut = nil }
+        return dragOut?.files()
     }
+
+    override func beginDraggingSession(with items: [NSDraggingItem], event: NSEvent, source: NSDraggingSource) -> NSDraggingSession {
+        guard let first = items.first, let files = takeOriginals() else { return super.beginDraggingSession(with: items, event: event, source: source) }
+        return super.beginDraggingSession(with: DragOut.items(files, replacing: first), event: event, source: source)
+    }
+
+    /// 走法二：WebKit 平常拖东西用的是 NSView 的旧方法 dragImage(_:at:offset:event:pasteboard:source:slideBack:)。
+    /// Swift 不让重写这个旧方法，这里用 Objective-C 的办法给 PageView 补上同名方法：先换掉拖动板上的东西，再照原样往下交。
+    private static let legacyDragHook: Void = {
+        let selector = NSSelectorFromString("dragImage:at:offset:event:pasteboard:source:slideBack:")
+        guard let inherited = class_getInstanceMethod(WKWebView.self, selector) else { return }
+        typealias Call = @convention(c) (AnyObject, Selector, NSImage, NSPoint, NSSize, NSEvent?, NSPasteboard, AnyObject, ObjCBool) -> Void
+        let original = unsafeBitCast(method_getImplementation(inherited), to: Call.self)
+        let hook: @convention(block) (PageView, NSImage, NSPoint, NSSize, NSEvent?, NSPasteboard, AnyObject, ObjCBool) -> Void = {
+            view, image, point, offset, event, pasteboard, source, slideBack in
+            if let files = view.takeOriginals() { DragOut.put(files, on: pasteboard) }
+            original(view, selector, image, point, offset, event, pasteboard, source, slideBack)
+        }
+        class_addMethod(PageView.self, selector, imp_implementationWithBlock(hook), method_getTypeEncoding(inherited))
+    }()
 
     // ---------- 网页要的系统功能 ----------
 
@@ -101,6 +114,22 @@ final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
         onShown = nil
     }
 
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        loadFailed(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        loadFailed(error)
+    }
+
+    /// 自己取消的（拖进来的文件不让换页、换了地址）不算没打开。102 是 WebKit 的「换页被拦下了」。
+    private func loadFailed(_ error: Error) {
+        let failure = error as NSError
+        let cancelled = (failure.domain == NSURLErrorDomain && failure.code == NSURLErrorCancelled)
+            || (failure.domain == "WebKitErrorDomain" && failure.code == 102)
+        if !cancelled { onLoadFailed?(error) }
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         reload()                                                    // 网页那一边崩了：重新载入
     }
@@ -114,26 +143,5 @@ private final class MessageRelay: NSObject, WKScriptMessageHandler {
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         page?.received(message)
-    }
-}
-
-/// 一次拖动要的原文件：一收到网页的消息就去问服务，系统开始拖的时候最多再等一小会儿。
-private final class PendingDrag {
-    private let created = Date()
-    private let done = DispatchSemaphore(value: 0)
-    private var found: [URL] = []
-
-    init(url: URL, ids: [String]) {
-        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 2)) { [self] data, _, _ in
-            found = data.map { Originals.files(from: $0, order: ids) } ?? []
-            done.signal()
-        }.resume()
-    }
-
-    /// 网页说完到系统开始拖，正常只隔几十毫秒；太久的是没拖成的那次，不算。
-    var isFresh: Bool { -created.timeIntervalSinceNow < 3 }
-
-    func files(waiting seconds: TimeInterval) -> [URL]? {
-        done.wait(timeout: .now() + seconds) == .success ? found : nil
     }
 }

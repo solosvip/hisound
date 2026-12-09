@@ -4,7 +4,9 @@ import Foundation
 /// 从 App 双击打开时拿不到终端里的 PATH，所以按常见的位置挨个找：先看本机设置里指定的，再看 Homebrew 装的，最后看系统自带的。
 public enum PythonFinder {
     public static let minimum = (3, 10)
-    public static let candidates = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+    /// Homebrew 装东西的地方（Apple 芯片的、Intel 的）：python3 和画波形用的 ffmpeg 都在这里。
+    public static let homebrew = ["/opt/homebrew/bin", "/usr/local/bin"]
+    public static let candidates = homebrew.map { $0 + "/python3" } + ["/usr/bin/python3"]
 
     /// 第一个存在、版本够的。override 是本机设置里写的（可以空着）；exists、versionOf 在测试里换成假的。
     public static func find(override: String? = nil, candidates: [String] = candidates,
