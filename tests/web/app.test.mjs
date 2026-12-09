@@ -70,7 +70,8 @@ describe('在 Mac App 里打开', { skip }, () => {
   test('让开窗口最上面那一条（红黄绿三个圆钮在那里）：左边栏和右边整块往下挪，底下照样贴着窗口', async () => {
     assert.equal(await page.run(`document.documentElement.classList.contains('is-app')`), true, '页面知道自己在 App 里');
     assert.equal(await page.run(top('.app-topbar')), TITLEBAR, '顶栏从那一条下面开始');
-    const inBrowser = 16;                                            // 在浏览器里品牌那一行离顶 16（左边栏的留白）
+    // 在浏览器里品牌那一行离顶就是左边栏的留白（令牌 --spacing-md），在 App 里再加上那一条
+    const inBrowser = await page.run(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--spacing-md'))`);
     assert.equal(await page.run(top('.app-sidebar .brand')), inBrowser + TITLEBAR);
     const bottom = await page.run(`document.querySelector('.compare-dock').getBoundingClientRect().bottom`);
     assert.equal(bottom, 800 - 16, '比较区还是离底 16，没被挤出窗口');
