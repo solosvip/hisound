@@ -11,20 +11,21 @@ export const NO_COVER = icon('music');
 
 /** 星标、比较两个按钮亮着和不亮时的说明。 */
 const LABELS = { star: ['星标', '取消星标'], cmp: ['加入比较区', '移出比较区'] };
-export const buttonLabel = (act, lit) => LABELS[act][lit ? 1 : 0];
+const buttonLabel = (act, lit) => LABELS[act][lit ? 1 : 0];
 
 const mark = (act, ic) => `<span class="list-item-mark" data-mark="${act}">${icon(ic, true)}</span>`;
 const MARKS = mark('star', 'star') + mark('cmp', 'compare');
 const button = (act, label, ic, cls = '') => `<button class="icon-button${cls}" data-act="${act}" title="${label}" aria-label="${label}">${icon(ic)}</button>`;
 
-/** look：{ moodOf(编号) → 情绪, starred, compared, selected } */
-export function rowHtml(song, look) {
+/** 一首一行里不常变的部分（封面、歌名歌手、情绪、波形……）；moodOf(编号) → 情绪。
+    序号、星标和比较亮不亮、选中没有这几样常变，由 paintRow 改在行上：重排时行可以直接挪过去，不用重画，封面、波形不闪。 */
+export function rowHtml(song, moodOf) {
   const cover = song.hasCover ? `<img src="${thumbUrl(song.id)}" alt="" loading="lazy" draggable="false">` : NO_COVER;
-  const moods = (song.moods || []).map(look.moodOf).filter(Boolean);
+  const moods = (song.moods || []).map(moodOf).filter(Boolean);
   const tags = moods.map((m) => `<span class="mood-tag mood-tag-${m.color}">${esc(m.name)}</span>`).join('');
   const tagsTitle = moods.length ? ` title="${esc(moods.map((m) => m.name).join('、'))}"` : '';
-  return `<div class="list-item${look.selected ? ' is-selected' : ''}" data-id="${esc(song.id)}" data-dur="${song.dur}" draggable="true">
-    <span class="list-item-index">${song.index}</span>
+  return `<div class="list-item" data-id="${esc(song.id)}" data-dur="${song.dur}" draggable="true">
+    <span class="list-item-index"></span>
     <span class="cover">${cover}<span class="cover-eq"><i></i><i></i><i></i></span>
       <button class="cover-play" data-act="play" aria-label="试听">${icon('play')}</button></span>
     <div class="list-item-text"><div class="list-item-title">${esc(song.title)}</div><div class="list-item-artist">${esc(song.artist || '未知歌手')}</div></div>
@@ -33,9 +34,26 @@ export function rowHtml(song, look) {
     <span class="list-item-marks" aria-hidden="true">${MARKS}</span>
     <span class="list-item-duration">${durationLabel(song.dur)}</span>
     <span class="list-item-progress" title="点一下跳到这里"></span>
-    <div class="list-item-actions">${button('star', buttonLabel('star', look.starred), 'star', look.starred ? ' is-on' : '')}
-      ${button('finder', '在访达中显示', 'finder')}${button('cmp', buttonLabel('cmp', look.compared), 'compare', look.compared ? ' is-on' : '')}
+    <div class="list-item-actions">${button('star', buttonLabel('star', false), 'star')}
+      ${button('finder', '在访达中显示', 'finder')}${button('cmp', buttonLabel('cmp', false), 'compare')}
       ${button('delete', '永久删除', 'trash', ' is-danger')}</div></div>`;
+}
+
+/** 星标、比较按钮亮不亮（连带说明文字）。 */
+export function lightButton(row, act, lit) {
+  const b = row?.querySelector(`[data-act="${act}"]`);
+  if (!b) return;
+  b.classList.toggle('is-on', lit);
+  b.title = buttonLabel(act, lit);
+  b.setAttribute('aria-label', b.title);
+}
+
+/** 改一行上常变的几样：序号、星标和比较按钮亮不亮、选中没有。 */
+export function paintRow(row, { index, starred, compared, selected }) {
+  row.querySelector('.list-item-index').textContent = index;
+  lightButton(row, 'star', starred);
+  lightButton(row, 'cmp', compared);
+  row.classList.toggle('is-selected', selected);
 }
 
 export const SKELETON = '<div class="list-item is-skeleton" aria-hidden="true"><span class="list-item-index"></span><span class="cover"></span>'

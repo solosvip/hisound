@@ -330,6 +330,8 @@ components:
   list-item-playing:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-primary}"
+  list-item-lifted:
+    backgroundColor: "{colors.surface-container}"
   list-item-tags:
     width: 88px
   list-item-duration:
@@ -590,6 +592,11 @@ components:
 | --- | --- | --- |
 | `motion-state-change` | `0.16s cubic-bezier(0.2, 0.8, 0.2, 1)` | 悬停、选中、开关、按钮出现 |
 | `motion-surface-enter` | `0.28s cubic-bezier(0.2, 0.8, 0.2, 1)` | 提示条进出、比较区收起展开 |
+| `motion-reorder` | `0.4s cubic-bezier(0.2, 0.8, 0.2, 1)` | 列表重排：加、取消星标后各首滑到新位置 |
+
+加、取消星标后列表重排（加了星标的排最前）：眼前的各首从原来的位置滑到新位置；改了星标的那首浮起来挪过去
+（`list-item-lifted`，白底加 `shadow-raised`，和正在放的那首同一种浮起），落下后影子退掉。挪进眼前的在新位置淡入。
+系统设了「减少动态效果」就不动，直接排好（2026-12-09 维护者要加，工单-015）。
 
 ## Components
 

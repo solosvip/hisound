@@ -187,6 +187,10 @@ button:disabled { cursor: default; }
 .list-item:hover, .list-item.is-hover { background: var(--list-item-hover-background); }
 .list-item.is-selected { background: var(--list-item-selected-background); color: var(--list-item-selected-color); }
 .list-item.is-playing { z-index: 1; background: var(--list-item-playing-background); box-shadow: var(--shadow-raised); } /* 阴影压在下一首的底色上面 */
+/* 重排时（加、取消星标，见 web/app/reorder.js）：挪动中的歌铺上底色，叠过别的歌时字不打架；
+   改了星标的那首像正在放的那首一样浮起来挪过去，落下后影子退掉（退的快慢跟着上面的 transition）。 */
+.list-item.is-moving:not(.is-selected, .is-playing) { background: var(--list-item-background); }
+.list-item.is-lifted { z-index: 2; background: var(--list-item-lifted-background); box-shadow: var(--shadow-raised); }
 .list-item-text { flex: 1.25 1 0; min-width: 0; }
 .list-item-title, .list-item-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list-item-title { font: var(--list-item-font); letter-spacing: var(--list-item-letter-spacing); }
