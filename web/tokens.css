@@ -123,6 +123,16 @@
   --brand-logo-color: var(--color-inverse-on-surface);
   --brand-logo-rounded: var(--rounded-sm);
   --brand-logo-size: 24px;
+  --segmented-background: var(--color-surface-container-high);
+  --segmented-color: var(--color-on-surface-variant);
+  --segmented-font: var(--font-label-lg);
+  --segmented-letter-spacing: var(--letter-spacing-label-lg);
+  --segmented-rounded: var(--rounded-full);
+  --segmented-height: var(--spacing-control-height);
+  --segmented-hover-background: var(--color-surface-container-high);
+  --segmented-hover-color: var(--color-on-surface);
+  --segmented-active-background: var(--color-surface-container);
+  --segmented-active-color: var(--color-on-surface);
   --search-field-background: var(--color-surface-container);
   --search-field-color: var(--color-on-surface);
   --search-field-font: var(--font-body-sm);

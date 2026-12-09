@@ -145,6 +145,18 @@ components:
     textColor: "{colors.inverse-on-surface}"
     rounded: "{rounded.sm}"
     size: 24px
+  segmented:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  segmented-hover:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface}"
+  segmented-active:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
   search-field:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface}"
@@ -501,7 +513,8 @@ components:
 ## Layout
 
 - 4 像素网格：边距、间距、控件高度、图标外框、栏宽都是 4 的倍数；1 像素的细线、阴影参数、胶囊圆角例外。
-- 左边栏 232 宽；顶栏 56 高，放标题、排序、悬停试听、音量、添加音乐。
+- 左边栏 232 宽；品牌下面是「音乐｜音效」两格切换（`segmented`：浅灰的槽里一块浮起来的白底，切换时滑过去），再往下是搜索和导航。
+  顶栏 56 高，放标题、排序、悬停试听、音量、添加音乐。
 - 列表一行并排两首；每首宽到放得下波形（内容宽 `waveform-show-min` 560，加上左右留白共 584）时才再多并排一首。
 - 一首里从左到右：序号 | 封面 | 歌名和歌手 | 情绪 | 波形 | 入库 | 时长 | 三个按钮。
 - 序号按当前列表的顺序从 1 数起：左右并排的两首是 1、2，下一行 3、4。序号那一列的宽按曲库总首数的位数算（至少两位），
@@ -518,7 +531,7 @@ components:
 
 | 令牌 | 值 | 用在哪 |
 | --- | --- | --- |
-| `shadow-control` | `0 1px 2px rgba(24, 24, 27, 0.24)` | 开关的圆钮、主按钮、音量滑块、比较卡的移出键 |
+| `shadow-control` | `0 1px 2px rgba(24, 24, 27, 0.24)` | 开关的圆钮、主按钮、音量滑块、比较卡的移出键、两格切换选中的那格 |
 | `shadow-cover` | `0 0 0 1px rgba(24, 24, 27, 0.06), 0 1px 3px rgba(24, 24, 27, 0.1)` | 封面 |
 | `shadow-raised` | `0 1px 2px rgba(24, 24, 27, 0.05), 0 4px 12px rgba(24, 24, 27, 0.06)` | 正在播放的那首、选中的比较卡 |
 | `shadow-floating` | `0 0 0 1px rgba(24, 24, 27, 0.05), 0 1px 2px rgba(24, 24, 27, 0.05), 0 12px 32px rgba(24, 24, 27, 0.1)` | 底部比较区 |
