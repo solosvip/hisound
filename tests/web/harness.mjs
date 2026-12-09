@@ -269,6 +269,10 @@ async function connect(chrome, profile, width, height) {
     /** 在页面里发一个组合键（比如 ⌘F：shortcut('f', { metaKey: true })），只测页面自己的反应。 */
     shortcut: (key, mods) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
       { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`),
+    /** 浏览器里开着的标签页的地址（点了开新窗口的链接后，查它开没开）。 */
+    tabs: async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page').map((t) => t.url),
+    /** 把这一页切回最前面：点链接开了新窗口以后，这一页到了后台，Chrome 会压着发给它的鼠标事件。 */
+    front: () => send('Page.bringToFront'),
     /** 把窗口改成 width × height（看窄窗口下的样子）。 */
     resize: (width, height = 900) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
     async screenshot() {
