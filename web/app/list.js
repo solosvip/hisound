@@ -1,7 +1,7 @@
 /* 列表：把算好的歌画成行，处理行上的一切——悬停试听、点选和多选、四个按钮、点波形跳到那里、右键菜单、开始拖动；
    还有加载中的骨架、空列表、出错这几种样子。歌怎么来、按钮做什么事，由入口通过 on 里的几件事接上。 */
 import { $, $$, fractionAt } from './dom.js';
-import { thumbUrl } from './api.js';
+import { audioUrl, thumbUrl } from './api.js';
 import { hookWaves, setProgress } from './waveform.js';
 import { durationLabel } from './library.js';
 import { startDrag } from './drag.js';
@@ -84,8 +84,9 @@ export function mountList(el, on) {
     const row = e.target.closest('.list-item');
     if (!row) return;
     clearTimeout(hoverTimer);
-    const ids = targets(row.dataset.id), first = shown.find((s) => s.id === ids[0]);
-    startDrag(e, ids, first?.hasCover ? thumbUrl(first.id) : '', ids.length > 1 ? `${ids.length} 首歌` : first?.title || '');
+    const ids = targets(row.dataset.id), first = shown.find((s) => s.id === ids[0]), held = shown.find((s) => s.id === row.dataset.id);
+    const label = ids.length > 1 ? `${ids.length} 首歌` : first?.title || '';
+    startDrag(e, ids, first?.hasCover ? thumbUrl(first.id) : '', label, held && { name: held.file, url: audioUrl(held.id) });
   });
 
   const api = {
