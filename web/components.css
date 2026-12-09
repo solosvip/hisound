@@ -384,10 +384,16 @@ button:disabled { cursor: default; }
 /* ===== 详情框：左边大封面，右边歌名、歌手、专辑（三个框连标签 180 高，和封面上下对齐），下面隔一条细线是只读的详情 ===== */
 .details-dialog { width: var(--details-dialog-width); }
 .details-body { display: grid; grid-template-columns: var(--details-cover-size) minmax(0, 1fr); gap: var(--spacing-xl); margin-top: var(--spacing-lg); }
-.details-cover { display: grid; place-items: center; width: var(--details-cover-size); height: var(--details-cover-size); overflow: hidden;
-  border-radius: var(--details-cover-rounded); background: var(--details-cover-background); color: var(--details-cover-color);
-  box-shadow: var(--shadow-cover); }
-.details-cover img { width: 100%; height: 100%; object-fit: cover; }
+.details-side { display: flex; flex-direction: column; gap: var(--spacing-sm); }
+.details-cover { position: relative; display: grid; place-items: center; width: var(--details-cover-size); height: var(--details-cover-size);
+  overflow: hidden; border-radius: var(--details-cover-rounded); background: var(--details-cover-background); color: var(--details-cover-color);
+  box-shadow: var(--shadow-cover); transition: box-shadow var(--motion-state-change); }
+.details-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity var(--motion-surface-enter); }
+.details-cover img.is-entering { opacity: 0; }
+.details-cover.is-loading > * { animation: pulse 1.4s ease-in-out infinite; }
+.details-cover.is-over { box-shadow: var(--shadow-cover), 0 0 0 var(--spacing-line-strong) var(--color-primary); }
+.details-cover-tools { display: flex; justify-content: space-between; margin: 0 calc(var(--spacing-md) * -1); }   /* 字和封面两边对齐 */
+@media (prefers-reduced-motion: reduce) { .details-cover img { transition: none; } .details-cover.is-loading > * { animation: none; } }
 .details-fields { display: flex; flex-direction: column; gap: var(--spacing-md); }
 .details-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--spacing-sm) var(--spacing-lg);
   margin: var(--spacing-xl) 0 0; padding-top: var(--spacing-lg); border-top: 1px solid var(--color-outline);

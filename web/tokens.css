@@ -402,7 +402,7 @@
   --details-cover-background: var(--color-surface-container-high);
   --details-cover-color: var(--color-on-surface-variant);
   --details-cover-rounded: var(--rounded-lg);
-  --details-cover-size: 180px;
+  --details-cover-size: 144px;
   --details-meta-background: var(--color-surface-container);
   --details-meta-color: var(--color-on-surface-variant);
   --details-meta-font: var(--font-body-sm);

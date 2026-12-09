@@ -20,7 +20,7 @@ const button = (act, label, ic, cls = '') => `<button class="icon-button${cls}" 
 /** 一首一行里不常变的部分（封面、歌名歌手、情绪、波形……）；moodOf(编号) → 情绪。
     序号、星标和比较亮不亮、选中没有这几样常变，由 paintRow 改在行上：重排时行可以直接挪过去，不用重画，封面、波形不闪。 */
 export function rowHtml(song, moodOf) {
-  const cover = song.hasCover ? `<img src="${thumbUrl(song.id)}" alt="" loading="lazy" draggable="false">` : NO_COVER;
+  const cover = song.hasCover ? `<img src="${thumbUrl(song)}" alt="" loading="lazy" draggable="false">` : NO_COVER;
   const moods = (song.moods || []).map(moodOf).filter(Boolean);
   const tags = moods.map((m) => `<span class="mood-tag mood-tag-${m.color}">${esc(m.name)}</span>`).join('');
   const tagsTitle = moods.length ? ` title="${esc(moods.map((m) => m.name).join('、'))}"` : '';

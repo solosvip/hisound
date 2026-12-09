@@ -205,5 +205,77 @@ class CoverPoolTest(unittest.TestCase):
         self.assertEqual(sorted(p.cover_for(s) for s in ('甲', '乙', '丙')), made, '重启后直接用分好的，不再新分')
 
 
+@unittest.skipUnless(Path(cover_pool.SIPS).is_file(), '要用 macOS 自带的 sips')
+class ChangeCoverTest(unittest.TestCase):
+    """详情框里换封面（工单-018）：换一张、用自己的图、点保存才换、没用上的副本下次启动时清掉。"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='hisound-pool-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.folder = self.tmp / '封面'
+        self.store = self.tmp / 'data' / 'cover-pool'
+        for i in range(4):
+            make_png(self.folder / f'{i}.png', COLORS[i])
+
+    def pool(self, seed=0, folder=True):
+        return CoverPool(self.folder if folder else None, self.store, random.Random(seed))
+
+    def test_shuffle_never_offers_the_current_or_an_already_seen_picture(self):
+        p = self.pool()
+        current = p.cover_for('甲').stem
+        seen = []
+        for _ in range(3):                                        # 池里 4 张：除了现在这张，正好还有 3 张没看过
+            fp = p.candidate('甲', seen)
+            self.assertNotIn(fp, [current, *seen])
+            self.assertIsNotNone(p.image(fp), '挑出来的图先存好副本，框里才能预览')
+            seen.append(fp)
+        again = p.candidate('甲', seen)
+        self.assertNotIn(again, (current, seen[-1]), '都看过了：只避开现在这张和刚看的那张')
+        self.assertEqual(p.cover_for('甲').stem, current, '只是看看，没点保存不换')
+
+    def test_shuffle_needs_the_pool_and_another_picture(self):
+        self.assertIsNone(self.pool(folder=False).candidate('甲'), '没开封面池就没有「换一张」')
+        shutil.rmtree(self.folder)
+        make_png(self.folder / 'only.png', COLORS[0])
+        p = self.pool()
+        p.cover_for('甲')
+        self.assertIsNone(p.candidate('甲'), '池里只有现在这一张')
+
+    def test_chosen_cover_stays_after_restart_and_with_the_pool_off(self):
+        p = self.pool()
+        fp = p.candidate('甲')
+        self.assertTrue(p.choose('甲', fp))
+        for q in (self.pool(5), self.pool(6, folder=False)):
+            self.assertEqual(q.cover_for('甲'), p.image(fp))
+            self.assertTrue(q.can_cover('甲'))
+            self.assertEqual(q.key('甲'), fp)
+        self.pool().cover_for('乙')
+        off = self.pool(folder=False)
+        self.assertIsNone(off.cover_for('乙'), '没换过的歌，关了封面池照旧用歌曲自带的')
+        self.assertFalse(off.can_cover('乙'))
+        self.assertEqual(off.key('乙'), '')
+
+    def test_own_picture_works_with_the_pool_off(self):
+        p = self.pool(folder=False)
+        fp = p.adopt(make_png(self.tmp / '我的图.png', (9, 9, 9), size=1500).read_bytes())
+        self.assertEqual(sides(p.image(fp)), [1024, 1024], '存成副本时大图缩小')
+        self.assertTrue(p.choose('乙', fp))
+        self.assertEqual(self.pool(2, folder=False).cover_for('乙'), p.image(fp))
+        self.assertIsNone(p.adopt(b'not an image'), '不是图片就不收')
+        self.assertFalse(p.choose('乙', 'f' * 20), '没有这张图的副本，不换')
+        self.assertFalse(p.choose('乙', '../assigned'), '编号不对，不换')
+
+    def test_unused_copies_are_cleared_on_the_next_start(self):
+        p = self.pool()
+        kept = p.cover_for('甲')
+        offered = p.image(p.candidate('甲'))
+        own = p.image(p.adopt(make_png(self.tmp / '我的图.png', (9, 9, 9)).read_bytes()))
+        self.pool(1).prune()
+        self.assertTrue(kept.is_file())
+        self.assertFalse(offered.exists(), '看过没选的副本清掉')
+        self.assertFalse(own.exists())
+        self.assertEqual(sorted(self.store.glob('*.jpg')), [kept])
+
+
 if __name__ == '__main__':
     unittest.main()

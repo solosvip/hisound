@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、删歌。
+"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、换封面、删歌。
 只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
 会改曲库的只有两处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
-改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py）。
+改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py）。换封面不写曲库：记在封面池的分配记录里（工单-018）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
@@ -40,6 +40,9 @@ DELETED_LOG = DATA / 'deleted.log'                                  # 删除记�
 DETAILS = SongDetails(DATA / 'backups')                             # 改详情前的备份（工单-017）
 MEDIA = MediaCache(DATA / 'cache' / 'thumbs', DATA / 'cache' / 'peaks')   # 缩略图和波形的缓存
 MAX_BODY = 16 * 1024
+MAX_IMAGE = 30 * 1024 * 1024                                        # 换封面时传来的图片最大 30 MB（工单-018）
+WRITES = ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore',
+          '/api/cover/shuffle', '/api/cover/upload', '/api/cover/set')
 _state_lock = threading.Lock()
 
 
@@ -133,9 +136,26 @@ SOURCES = {'Shazam': 'Shazam 声音指纹', '网易云指纹': '网易云声音�
 
 
 def public_song(song, moods):
-    """一首歌给界面的样子：去掉服务自己用的（_ 开头的），带上有没有封面、在哪些情绪里。"""
+    """一首歌给界面的样子：去掉服务自己用的（_ 开头的），带上有没有封面、用的是哪张（换了封面，界面靠它不拿旧的缓存）、在哪些情绪里。"""
     return {k: v for k, v in song.items() if not k.startswith('_')} \
-        | {'hasCover': song['hasCover'] or POOL.can_cover(song['id']), 'moods': moods['songs'].get(song['id'], [])}
+        | {'hasCover': song['hasCover'] or POOL.can_cover(song['id']), 'coverKey': POOL.key(song['id']),
+           'moods': moods['songs'].get(song['id'], [])}
+
+
+def change_cover(song, body, path):
+    """详情框里换封面（工单-018）：shuffle 从封面池挑一张给框里预览，set 是点了保存、这首换成这张。回 (状态码, 回给界面的)。"""
+    if path.endswith('/shuffle'):
+        seen = [str(s) for s in body.get('seen')[-200:]] if isinstance(body.get('seen'), list) else []   # 留最近看的：最后一张是正在预览的
+        fp = POOL.candidate(song['id'], seen)
+        if not fp:
+            return 409, {'ok': False, 'error': '封面池里没有别的图了' if POOL.folder else '没开封面池'}
+        return 200, {'ok': True, 'image': fp}
+    old = cover_of(song)
+    if not POOL.choose(song['id'], str(body.get('image'))):
+        return 409, {'ok': False, 'error': '这张图找不到了，再选一次试试'}
+    if old and old != cover_of(song):
+        MEDIA.forget_thumb(song, old)                                # 旧封面的缩略图不留着
+    return 200, {'ok': True, 'song': public_song(song, MOODS.snapshot())}
 
 
 def change_details(song, body, restore=False):
@@ -259,12 +279,16 @@ class Handler(BaseHTTPRequestHandler):
             moods = MOODS.snapshot()
             public = [public_song(s, moods) for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
-                                    'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor']})
+                                    'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor'],
+                                    'coverPool': bool(POOL.folder)})
         if path.startswith('/api/details/'):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:
                 return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
             return self._json(200, {'edited': DETAILS.edited(song['_audio'].parent), 'how': song['_how'] or SOURCES[song['src']]})
+        if path.startswith('/cover-image/'):                       # 换封面时框里预览的那张（还没保存）
+            f = POOL.image(path[len('/cover-image/'):])
+            return self._file(f, 'image/jpeg') if f else self._send(404, b'not found', 'text/plain')
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
@@ -339,11 +363,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         path = self.path.split('?', 1)[0]
-        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore') \
-                or (self.headers.get('Origin') or '') not in ORIGINS:
+        if not self._host_ok() or path not in WRITES or (self.headers.get('Origin') or '') not in ORIGINS:
+            self.close_connection = True                            # 没读的内容还留在连接里，不能接着用这条连接
             return self._send(403, b'forbidden', 'text/plain')
-        n = int(self.headers.get('Content-Length') or 0)
+        if path == '/api/cover/upload':
+            return self._json(*self._upload())
+        n = self._length()
         if n <= 0 or n > MAX_BODY:
+            self.close_connection = True
             return self._json(413, {'ok': False, 'error': '内容大小不对'})
         try:
             body = json.loads(self.rfile.read(n).decode('utf-8'))
@@ -361,6 +388,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {'ok': True, 'stars': set_stars(ids, bool(body.get('on')))})
         if path in ('/api/details', '/api/details/restore'):                # 一次只改一首
             return self._json(*change_details(known[ids[0]], body, restore=path.endswith('/restore')))
+        if path.startswith('/api/cover/'):
+            return self._json(*change_cover(known[ids[0]], body, path))
         if path == '/api/delete':
             done, notes = delete_songs(ids, known)
             # deleted：已经不在曲库里的；notes：没删的原因，或者删掉了但有文件没删干净的说明。一首都没删成回 409
@@ -368,6 +397,23 @@ class Handler(BaseHTTPRequestHandler):
         # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
         r = subprocess.run(['/usr/bin/open', '-R'] + [str(known[i]['_audio']) for i in ids[:50]], capture_output=True, timeout=15)
         return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})
+
+
+    def _length(self):
+        """请求里说的内容长度；没写、不是数字都当 0（回「内容大小不对」，不是服务出错）。"""
+        try:
+            return int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            return 0
+
+    def _upload(self):
+        """「选图片…」和拖图（工单-018）：图片原样传来，存成封面池的副本，回编号给框里预览；点保存才换。回 (状态码, 回给界面的)。"""
+        n = self._length()
+        if n <= 0 or n > MAX_IMAGE:
+            self.close_connection = True                            # 没读的内容还留在连接里，不能接着用这条连接
+            return 413, {'ok': False, 'error': '图片太大了，最多 30 MB' if n > 0 else '没收到图片'}
+        fp = POOL.adopt(self.rfile.read(n))
+        return (200, {'ok': True, 'image': fp}) if fp else (415, {'ok': False, 'error': '这个文件打不开，不是图片？'})
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -389,6 +435,7 @@ def main():
     except OSError:
         sys.exit(f'端口 {PORT} 已被占用（可能已经在运行）：直接打开 http://127.0.0.1:{PORT}/')
     srv.daemon_threads = True
+    POOL.prune()                                                    # 上次换封面时看过没选的副本：开始接请求之前清，不会清掉这次刚挑的
     threading.Thread(target=warm_covers, daemon=True).start()
     threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values())), daemon=True).start()
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)

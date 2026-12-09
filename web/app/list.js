@@ -89,7 +89,7 @@ export function mountList(el, on) {
     clearTimeout(hoverTimer);
     const ids = targets(row.dataset.id), first = shown.find((s) => s.id === ids[0]), held = shown.find((s) => s.id === row.dataset.id);
     const label = ids.length > 1 ? `${ids.length} 首歌` : first?.title || '';
-    startDrag(e, ids, first?.hasCover ? thumbUrl(first.id) : '', label, held && { name: held.file, url: audioUrl(held.id) });
+    startDrag(e, ids, first?.hasCover ? thumbUrl(first) : '', label, held && { name: held.file, url: audioUrl(held.id) });
   });
 
   const api = {

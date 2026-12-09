@@ -45,6 +45,8 @@ describe('新页面：详情框', { skip }, () => {
     assert.match(meta, /3:20/, '时长');
     assert.match(meta, /a\.wav/, '文件名');
     assert.equal(await page.run(`document.activeElement.name`), 'title');
+    assert.equal(await page.run(`!!document.querySelector('${DIALOG} [data-act="shuffle"]')`), false, '没开封面池就没有「换一张」');
+    assert.equal(await page.run(`!!document.querySelector('${DIALOG} [data-act="pick"]')`), true, '自己的图照样能换');
     await page.waitFor(checked, '问过服务改没改过');
     assert.equal(await page.run(`document.querySelector('${DIALOG} [data-act="restore"]').hidden`), true, '没改过，不能恢复');
     await page.key('Escape');
