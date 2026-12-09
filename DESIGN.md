@@ -480,6 +480,33 @@ components:
     typography: "{typography.body-md}"
   dialog-scrim:
     backgroundColor: "{colors.scrim}"
+  details-dialog:
+    width: 560px
+  details-cover:
+    backgroundColor: "{colors.surface-container-high}"
+    textColor: "{colors.on-surface-variant}"
+    rounded: "{rounded.lg}"
+    size: 180px
+  details-meta:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.body-sm}"
+  details-meta-label:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+  text-field:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.body-md}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  text-field-label:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.label-sm}"
+  text-field-placeholder:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
   drag-ghost:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -614,6 +641,12 @@ components:
 - **确认框（`dialog`）**：永久删除这类找不回来的动作先弹它。整页盖一层半透明遮罩（`dialog-scrim`），中间一张 400 宽的白卡片：
   宋体标题说清要做什么（「永久删除『晚风吹过的站台』？」），下面一句后果，右下「取消」和红色的确认（`button-danger`）。
   打开时焦点在「取消」上，按回车不会误删；按 Esc 或点遮罩等于取消。
+- **详情框（`details-dialog`）**：右键一首「详情和封面…」弹出，和确认框同一套遮罩、卡片和宋体标题（`dialog`），只是宽 560。
+  左边 180 的大封面（`details-cover`，圆角 12），右边歌名、歌手、专辑三个输入框（`text-field`），三个框连标签正好 180 高，和封面上下对齐。
+  下面隔一条细线是只读的详情（`details-meta`：发行日期、时长、入库时间、大小、文件、来源），标签用更浅的字（`details-meta-label`）。
+  右下「取消」和「保存」（`button-primary`）；改过详情的歌，左下多一个「恢复识别时的详情」（`button-ghost`）。
+- **输入框（`text-field`）**：上面一行小字标签（`text-field-label`），下面一条 32 高的胶囊框，细描边；聚焦时和搜索框一样朱红描边加一圈浅朱红。
+  内容不对（比如歌名空着）时描边变成错误红，框下面的出错条说为什么。
 - **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts

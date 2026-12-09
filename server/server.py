@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、删歌。
+"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、改详情、删歌。
 只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
-唯一会改曲库的是删歌（维护者同意的真删除，工单-004，见 server/library_delete.py）。
+会改曲库的只有两处，都是维护者同意做的：删歌（真删除，工单-004，见 server/library_delete.py），
+改歌名歌手专辑（改前备份、能恢复，工单-017，见 server/song_details.py）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
@@ -25,6 +26,7 @@ sys.path.append(str(ROOT / 'server'))                               # 用 -I 启
 from cover_pool import CoverPool  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
+from song_details import DetailsRefused, SongDetails  # noqa: E402
 import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
@@ -36,6 +38,7 @@ STATE = DATA / 'state.json'
 MOODS = MoodBook(DATA / 'moods.json')                               # 情绪：维护者自己起名的分类（工单-008）
 SETTINGS = DATA / 'settings.json'
 DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
+DETAILS = SongDetails(DATA / 'backups')                             # 改详情前的备份（工单-017）
 CACHE = DATA / 'cache' / 'thumbs'
 PEAKS = DATA / 'cache' / 'peaks'
 BINS = 120
@@ -70,7 +73,7 @@ def scan():
         songs[d.name] = {
             'id': d.name, 'title': str(j.get('歌名') or d.name), 'artist': str(j.get('歌手') or ''), 'album': str(j.get('专辑') or ''),
             'date': str(j.get('发行日期') or '')[:10], 'dur': float(j.get('音频时长秒数') or 0), 'added': added, 'src': src,
-            'file': audio.name, 'size': audio.stat().st_size, 'hasCover': cover.is_file(),
+            'file': audio.name, 'size': audio.stat().st_size, 'hasCover': cover.is_file(), '_how': how,
             '_audio': audio, '_cover': cover if cover.is_file() else None,
         }
     return songs
@@ -133,6 +136,27 @@ def save_state(s):
     os.replace(tmp, STATE)                                          # 原子替换，写到一半断电也不会留下半个文件
 
 
+def public_song(song, moods):
+    """一首歌给界面的样子：去掉服务自己用的（_ 开头的），带上有没有封面、在哪些情绪里。"""
+    return {k: v for k, v in song.items() if not k.startswith('_')} \
+        | {'hasCover': song['hasCover'] or POOL.can_cover(song['id']), 'moods': moods['songs'].get(song['id'], [])}
+
+
+def change_details(song, body, restore=False):
+    """改详情或恢复（工单-017），改完让曲库缓存作废：曲库目录本身的修改时间不变，靠它判断会读到旧的。回 (状态码, 回给界面的)。"""
+    try:
+        if restore:
+            DETAILS.restore(song['_audio'].parent)
+        else:
+            DETAILS.edit(song['_audio'].parent, {k: body[k] for k in ('title', 'artist', 'album') if k in body})
+    except DetailsRefused as e:
+        return 409, {'ok': False, 'error': str(e)}
+    fresh = songs_cached(force=True).get(song['id'])
+    if not fresh:
+        return 409, {'ok': False, 'error': '改好了，但这首读不出来了（详情文件里的音频文件名不对？）'}
+    return 200, {'ok': True, 'song': public_song(fresh, MOODS.snapshot()), 'edited': DETAILS.edited(fresh['_audio'].parent)}
+
+
 def cache_key(song, src):
     """缩略图、波形缓存的文件名：歌的编号 + 源文件的修改时间。源文件一换，缓存自然作废。"""
     return hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
@@ -165,7 +189,7 @@ def set_stars(ids, on):
 
 def delete_songs(ids, known):
     """真删除这些歌（工单-004）：删掉曲库里的整个文件夹，再清掉 hiSound 自己的记录——星标、缩略图和波形缓存、
-    封面池的分配（那张图放回池里）。每删一首在删除记录里记一行。
+    封面池的分配（那张图放回池里）、改详情前的备份。每删一首在删除记录里记一行。
     返回 (已经不在曲库里的, {编号: 没删的原因，或删掉了但有文件没删干净的说明})。善后出错只记进服务日志，不算没删成。"""
     done, notes = [], {}
     for i in ids:
@@ -180,7 +204,7 @@ def delete_songs(ids, known):
         if leftover:
             notes[i] = f"「{song['title']}」已经从曲库里删掉，但{leftover}"
         for step in (lambda: record(DELETED_LOG, '音乐', f"{song['title']} - {song['artist'] or '未知歌手'}", i),
-                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: POOL.release(i)):
+                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: POOL.release(i), lambda: DETAILS.forget(i)):
             try:
                 step()
             except Exception:
@@ -330,10 +354,14 @@ class Handler(BaseHTTPRequestHandler):
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
             moods = MOODS.snapshot()
-            public = [{k: v for k, v in s.items() if not k.startswith('_')}
-                      | {'hasCover': s['hasCover'] or POOL.can_cover(s['id']), 'moods': moods['songs'].get(s['id'], [])} for s in songs.values()]
+            public = [public_song(s, moods) for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
                                     'stars': load_state()['stars'], 'moods': moods['moods'], 'nextMoodColor': moods['nextColor']})
+        if path.startswith('/api/details/'):
+            song = songs_cached().get(unquote(path[len('/api/details/'):]))
+            if not song:
+                return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
+            return self._json(200, {'edited': DETAILS.edited(song['_audio'].parent), 'how': song['_how']})
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
@@ -408,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         path = self.path.split('?', 1)[0]
-        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods') \
+        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore') \
                 or (self.headers.get('Origin') or '') not in ORIGINS:
             return self._send(403, b'forbidden', 'text/plain')
         n = int(self.headers.get('Content-Length') or 0)
@@ -428,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
         if path == '/api/star':
             return self._json(200, {'ok': True, 'stars': set_stars(ids, bool(body.get('on')))})
+        if path in ('/api/details', '/api/details/restore'):                # 一次只改一首
+            return self._json(*change_details(known[ids[0]], body, restore=path.endswith('/restore')))
         if path == '/api/delete':
             done, notes = delete_songs(ids, known)
             # deleted：已经不在曲库里的；notes：没删的原因，或者删掉了但有文件没删干净的说明。一首都没删成回 409

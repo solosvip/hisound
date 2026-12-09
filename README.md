@@ -15,6 +15,7 @@ A local music-library browser for video editors: hover a track to audition it fr
 - 情绪：自己新建、改名、删除情绪，把歌拖到情绪上归类，点一个情绪只看这一类
 - 比较区：把最多 6 首候选拖进底部的比较区，按 1～6 切到第几首，接着同一个时间位置播放，比同一段哪首更合适
 - 多选：按住 ⌘ 点选几首、按住 ⇧ 点选一段；在选中的歌上点右键，一起加星标、放进情绪、加入比较区或在访达中显示
+- 详情和封面：右键一首「详情和封面…」，看专辑、发行日期、文件、来源；改歌名、歌手、专辑（改之前先另存一份，能一键恢复识别时的详情）
 - 拖出去用：把一首直接拖到剪映、访达或桌面；也可以在访达中显示，定位到音频文件
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
 - 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
@@ -23,7 +24,7 @@ A local music-library browser for video editors: hover a track to audition it fr
 
 - 音效库（左上角已经能切到「音效」，页面还空着）
 - 添加新歌时自动识别
-- 换封面、改歌曲详情
+- 换封面
 - Swift 原生外壳（不用开浏览器，拖出去的是原文件而不是副本）
 
 ## 快速开始
@@ -40,7 +41,7 @@ python3 -I server/server.py /path/to/your/library
 
 左上角可以切「音乐｜音效」（音效库还没做）。把一首从列表拖到剪映、访达或桌面，放下的是这首歌的一份副本，要用 Chrome。
 
-星标、情绪、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除，hiSound 不改曲库里的任何文件。
+星标、情绪、本机设置、改详情前的备份、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除、你在详情框里点了保存的歌名歌手专辑，hiSound 不改曲库里的任何文件。
 
 ### 封面池（可选）
 
@@ -128,13 +129,13 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 - Make your own moods and drag tracks onto them; put up to 6 candidates in the compare area and switch between them at the same position.
 - Drag a track straight into your editor or Finder, or reveal the file in Finder.
 - Waveforms are generated with ffmpeg and cached locally.
-- Your library is never changed, except by a permanent delete you confirm. The server only listens on `127.0.0.1`.
+- Your library is never changed, except by a permanent delete you confirm and by title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
 
 ```bash
 python3 -I server/server.py /path/to/your/library   # then open http://127.0.0.1:4391/
 ```
 
-Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: a sound-effects library, automatic identification of new tracks, editing covers and metadata, a native Swift shell.
+Requires macOS, Python 3 (standard library only) and ffmpeg. Run `python3 scripts/check.py` for the checks and tests. The metadata keys are listed in the Chinese section above. Planned: a sound-effects library, automatic identification of new tracks, changing covers, a native Swift shell.
 
 ## 协议 / License
 
