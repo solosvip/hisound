@@ -25,14 +25,15 @@ async function request(url, init) {
 const getJson = (url) => request(url);
 const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-/** 曲库：{ songs: [{ id, title, artist, album, date, dur, added, src, file 音频文件名, size, hasCover, moods: [情绪编号] }], hours,
-    stars: {编号: 时间}, moods: [{ id, name, color }] } */
+/** 曲库：{ songs: [{ id, title, artist, album, date, dur, added, src, file 音频文件名, size, hasCover, coverKey 用的是哪张封面,
+    moods: [情绪编号] }], hours, stars: {编号: 时间}, moods: [{ id, name, color }], coverPool 开没开封面池 } */
 export const loadLibrary = () => getJson('/api/songs');
 
 /** 一首的波形：120 个 0~100 的整数。 */
 export const loadPeaks = (id) => getJson(`/api/peaks/${enc(id)}`);
 
-export const thumbUrl = (id) => `/thumb/${enc(id)}`;
+/** 这首的缩略图。地址带上用的是哪张：换了封面，浏览器不会拿旧的。 */
+export const thumbUrl = (song) => `/thumb/${enc(song.id)}${song.coverKey ? `?v=${song.coverKey}` : ''}`;
 export const audioUrl = (id) => `/audio/${enc(id)}`;
 
 /** 加上或去掉星标，回全部星标 {编号: 时间}。 */
@@ -52,6 +53,19 @@ export const saveDetails = (id, fields) => postJson('/api/details', { id, ...fie
 
 /** 恢复识别时的详情（hiSound 第一次改它之前的样子）：回 { song, edited }。 */
 export const restoreDetails = (id) => postJson('/api/details/restore', { id });
+
+/** 换封面（工单-018）。「换一张」：从封面池挑一张给框里预览，回这张的编号；seen 是这次已经看过的编号。还没换，点保存才换。 */
+export const shuffleCover = async (id, seen) => (await postJson('/api/cover/shuffle', { id, seen })).image;
+
+/** 「选图片…」和拖图：把这张图原样传给服务存好，回编号。还没换，点保存才换。 */
+export const uploadCover = async (file) => (await request('/api/cover/upload', {
+  method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file })).image;
+
+/** 预览：还没保存的那张图。 */
+export const coverImageUrl = (image) => `/cover-image/${enc(image)}`;
+
+/** 点保存：这首换成这张，回 { song 换好后的这首 }。 */
+export const setCover = (id, image) => postJson('/api/cover/set', { id, image });
 
 /** 情绪的动作：create（name）、rename（mood, name）、remove（mood）、put / take（mood, ids）。
     回全部情绪和每首的归属 { moods, songs: {歌的编号: [情绪编号]} }，新建时还有 mood。 */

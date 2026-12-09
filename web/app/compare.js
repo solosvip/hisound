@@ -22,7 +22,7 @@ export function mountCompare(el, on, { ids: saved = [], folded = false } = {}) {
   const cards = $('.compare-dock-cards', el);
 
   const cardHtml = (s, i) => `<div class="compare-card${i === active ? ' is-active' : ''}" data-i="${i}" title="${esc(s.title)}">
-      <span class="cover">${s.hasCover ? `<img src="${thumbUrl(s.id)}" alt="" draggable="false">` : icon('music')}</span>
+      <span class="cover">${s.hasCover ? `<img src="${thumbUrl(s)}" alt="" draggable="false">` : icon('music')}</span>
       <div class="compare-card-body"><div class="compare-card-title"><kbd class="kbd">${i + 1}</kbd><span>${esc(s.title)}</span></div>${waveHtml(s.id)}</div>
       <button class="compare-card-remove" data-act="out" aria-label="移出比较区">${icon('x')}</button></div>`;
   const SLOT = `<div class="drop-slot">${icon('drop')}<b>把歌拖到这里</b>· 最多 ${MAX} 首</div>`;

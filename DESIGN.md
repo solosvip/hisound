@@ -486,7 +486,7 @@ components:
     backgroundColor: "{colors.surface-container-high}"
     textColor: "{colors.on-surface-variant}"
     rounded: "{rounded.lg}"
-    size: 180px
+    size: 144px
   details-meta:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-variant}"
@@ -644,7 +644,10 @@ components:
   宋体标题说清要做什么（「永久删除『晚风吹过的站台』？」），下面一句后果，右下「取消」和红色的确认（`button-danger`）。
   打开时焦点在「取消」上，按回车不会误删；按 Esc 或点遮罩等于取消。
 - **详情框（`details-dialog`）**：右键一首「详情和封面…」弹出，和确认框同一套遮罩、卡片和宋体标题（`dialog`），只是宽 560。
-  左边 180 的大封面（`details-cover`，圆角 12），右边歌名、歌手、专辑三个输入框（`text-field`），三个框连标签正好 180 高，和封面上下对齐。
+  左边 144 的大封面（`details-cover`，圆角 12），隔 8 是一行换封面的按钮（`button-ghost`）：左「换一张」（开着封面池才有）、右「选图片…」，
+  两个按钮的字和封面左右两边对齐，悬停的底色往外伸。封面连按钮 180 高，和右边歌名、歌手、专辑三个输入框（`text-field`，连标签 180 高）上下对齐。
+  换了的封面先在框里预览：新的一张盖在旧的上面淡入（`motion-surface-enter`）；正在取图时封面一明一暗（和加载中的骨架一样）；
+  从访达拖一张图片到大封面上，封面外围亮一圈 2 的朱红（`line-strong`），松手就换。
   下面隔一条细线是只读的详情（`details-meta`：发行日期、时长、入库时间、大小、文件、来源），标签用更浅的字（`details-meta-label`）。
   右下「取消」和「保存」（`button-primary`）；改过详情的歌，左下多一个「恢复识别时的详情」（`button-ghost`）。
 - **输入框（`text-field`）**：上面一行小字标签（`text-field-label`），下面一条 32 高的胶囊框，细描边；聚焦时和搜索框一样朱红描边加一圈浅朱红。

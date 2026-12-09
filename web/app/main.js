@@ -172,6 +172,7 @@ async function load() {
     S.moods = lib.moods || [];
     S.moodColor = lib.nextMoodColor || 1;
     S.hours = lib.hours;
+    S.coverPool = Boolean(lib.coverPool);
     S.now = new Date();
     S.status = 'ready';
   } catch (e) {
@@ -257,14 +258,15 @@ async function removeSongs(ids) {
   else toast(gone.size > 1 ? `已永久删除 ${gone.size} 首` : `已永久删除「${songs[0].title}」`);
 }
 
-/** 详情框里改好了（或恢复了）：换掉页面上这一首，列表、比较区跟着重画。 */
+/** 详情框里改好了（或恢复了、换了封面）：换掉页面上这一首，列表、比较区跟着重画。 */
 function detailsSaved(fresh, how) {
   const song = S.byId.get(fresh.id);
   if (!song) return;
   Object.assign(song, fresh);
   paintList();
   compare.refresh();
-  toast(how === 'restore' ? `「${song.title}」恢复成了识别时的详情` : `改好了「${song.title}」`);
+  const said = { restore: `「${song.title}」恢复成了识别时的详情`, cover: `「${song.title}」换好了封面` };
+  toast(said[how] || `改好了「${song.title}」`);
 }
 
 /** 右键菜单：对这一首（或选中的几首）能做的事。 */
@@ -273,7 +275,7 @@ function songMenu(ids, x, y) {
   const items = [{ label: allStarred ? '取消星标' : '加星标', onSelect: () => star(ids, !allStarred) },
     { label: '在访达中显示', onSelect: () => revealSongs(ids) },
     { label: allCompared ? '移出比较区' : '加入比较区', onSelect: () => toggleCompare(ids) }];
-  if (!several) items.push({ label: '详情和封面…', onSelect: () => openDetails(S.byId.get(ids[0]), { saved: detailsSaved }) });
+  if (!several) items.push({ label: '详情和封面…', onSelect: () => openDetails(S.byId.get(ids[0]), { saved: detailsSaved, pool: S.coverPool }) });
   if (S.moods.length) {
     items.push('-', ...S.moods.map((m) => {
       const inIt = ids.every((id) => S.byId.get(id)?.moods.includes(m.id));

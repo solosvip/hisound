@@ -7,6 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { encode } from './png.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,13 +107,28 @@ async function launchServer(args, env, ready) {
   throw new Error(`服务起不来：${log}`);
 }
 
-/** 用假曲库起一个服务。返回 { url, stop() }；起不来时临时文件已经清掉。 */
-export async function startServer(songs) {
+/** 一张 size×size 的纯色 PNG，rgb 是 [红, 绿, 蓝]。 */
+export function solidPng(rgb, size = 8) {
+  const data = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) data.set([...rgb, 255], i * 4);
+  return encode({ width: size, height: size, data });
+}
+
+/** 用假曲库起一个服务。coverPool：[[红, 绿, 蓝], …] 时开着封面池，池里放这几张纯色小图。
+    返回 { url, stop() }；起不来时临时文件已经清掉。 */
+export async function startServer(songs, { coverPool } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'hisound-page-'));
   try {
     const lib = join(tmp, 'lib');
     mkdirSync(lib);
     makeLibrary(lib, songs);
+    if (coverPool) {
+      const pool = join(tmp, 'pool');
+      mkdirSync(pool);
+      mkdirSync(join(tmp, 'data'));
+      coverPool.forEach((rgb, i) => writeFileSync(join(pool, `${i}.png`), solidPng(rgb)));
+      writeFileSync(join(tmp, 'data', 'settings.json'), JSON.stringify({ coverPool: pool }));
+    }
     const { proc, url } = await launchServer(() => ['-I', join(ROOT, 'server', 'server.py')],
       { ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data') }, '/api/songs');
     return {
