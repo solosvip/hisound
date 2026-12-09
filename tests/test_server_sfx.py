@@ -1,6 +1,7 @@
 """音效库的接口（工单-021）：用临时曲库和临时音效库（本机设置 sfxLibrary）真的起服务，用 HTTP 去问。
 音效的列表、试听（能只要一段）、波形、星标和歌共用一张表；写接口照样只认这一页。"""
 import json
+import shutil
 import unittest
 
 from tests.test_server import RunningServer
@@ -40,10 +41,11 @@ class SfxServerTest(RunningServer):
         self.assertEqual((code, headers['Content-Range'], data), (206, f'bytes 10-19/{len(whole)}', whole[10:20]))
         self.assertEqual(self.call('GET', '/audio/fx-0000000000000000')[0], 404)
 
+    @unittest.skipUnless(shutil.which('ffmpeg'), '需要 ffmpeg（波形由它解码；GitHub 的检查机上没装，和歌的波形测试一样跳过）')
     def test_an_effect_has_a_waveform(self):
         code, _, data = self.call('GET', f'/api/peaks/{self.fx("叮")["id"]}')
-        self.assertEqual(code, 200)
-        self.assertIsInstance(json.loads(data), list)
+        peaks = json.loads(data)
+        self.assertEqual((code, len(peaks)), (200, 120))
 
     def test_stars_on_effects_are_kept_with_the_songs_stars(self):
         fx = self.fx('叮')
