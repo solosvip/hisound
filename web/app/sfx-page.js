@@ -1,5 +1,5 @@
 /* 音效页（规格-04、工单-021）：读音效库，管音效页自己的状态（看哪一类、搜什么、怎么排），画列表、空页面、右键菜单。
-   一行一行的样子和动作和歌的列表是同一个零件（list.js），只是没有比较区和删除。
+   一行一行的样子和动作和歌的列表是同一个零件（list.js），只是没有比较区。
    星标、试听、在访达中显示、提示条和整页共用，由入口通过 on 接上。 */
 import { loadSfx } from './api.js';
 import { getPref, setPref } from './prefs.js';
@@ -9,7 +9,7 @@ import { sfxRowHtml } from './rows.js';
 import { openMenu } from './menu.js';
 import { toast } from './toast.js';
 
-/** on：{ hoverOn(), stars() 星标表, star(ids, on), reveal(ids), play(id, t), stop(), leave(), changed() 左边栏、顶栏要跟着重画 }。 */
+/** on：{ hoverOn(), stars() 星标表, star(ids, on), reveal(ids), remove(ids) 永久删除, play(id, t), stop(), leave(), changed() 左边栏、顶栏要跟着重画 }。 */
 export function mountSfx(el, on) {
   const S = {
     status: 'idle',                                         // idle 还没读、loading 读音效库中、ready 读到了、error 读不到
@@ -24,11 +24,12 @@ export function mountSfx(el, on) {
     play: on.play,
     stop: on.stop,
     leave: on.leave,
-    act: (act, ids) => ({ star: () => on.star(ids, !(ids[0] in on.stars())), finder: () => on.reveal(ids) })[act]?.(),
+    act: (act, ids) => ({ star: () => on.star(ids, !(ids[0] in on.stars())), finder: () => on.reveal(ids), delete: () => on.remove(ids) })[act]?.(),
     menu(ids, x, y) {
       const allStarred = ids.every((id) => id in on.stars());
       openMenu(x, y, [{ label: allStarred ? '取消星标' : '加星标', onSelect: () => on.star(ids, !allStarred) },
-        { label: '在访达中显示', onSelect: () => on.reveal(ids) }]);
+        { label: '在访达中显示', onSelect: () => on.reveal(ids) }, '-',
+        { label: ids.length > 1 ? `永久删除这 ${ids.length} 个…` : '永久删除…', danger: true, onSelect: () => on.remove(ids) }]);
     },
     retry: () => load(),
   }, { html: sfxRowHtml, time: sfxDurationLabel, many: (n) => `${n} 个音效` });

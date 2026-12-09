@@ -5,7 +5,7 @@
   Shazam().recognize(音频文件, 时长秒数)  认出来回一首（dict，见下），没认出来回 None。
       联网、取指纹出错抛 RecognizeError（带一句给人看的原因）；被识别服务拒绝抛 Refused（这时别的歌也不用再试了）。
       两次请求之间至少隔 5 秒；被限速（429）时按它说的等（最多 5 分钟）再试，三次都不行算被拒。
-  Shazam().duration(音频文件)  时长秒数（有 ffprobe 用它，没有用 macOS 自带的 afinfo）；读不出来（不是音频、坏了）抛 RecognizeError
+  Shazam().duration(音频文件)  时长秒数（怎么读见 server/audio_info.py）；读不出来（不是音频、坏了）抛 RecognizeError
   pick()  服务该用哪个：设了环境变量 HISOUND_FAKE_SHAZAM（一个查表文件）就用不联网的假识别，测试用；平常是 Shazam()
 认出来的一首：{ title, artist, album, date, label, genre, url, key, cover_url, cover: (图片内容, 扩展名) 或 None, attempt: 识别依据 }
 """

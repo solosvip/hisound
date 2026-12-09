@@ -1,4 +1,4 @@
-/* 音效页（规格-04、工单-021）：切到音效看到音效库里的音效，按分类看、搜索、排序、悬停试听、星标、右键菜单。
+/* 音效页（规格-04、工单-021）：切到音效看到音效库里的音效，按分类看、搜索、排序、悬停试听、星标、右键菜单、永久删除。
    假音效库里每个音效是一段没声音的 wav，无头 Chrome 真的会放起来（静音），所以能看到放的时间往前走。 */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -36,7 +36,7 @@ describe('音效页', { skip }, () => {
     assert.equal(await page.run(text(`${row('叮.wav')} .list-item-artist`)), '未分类');
     assert.equal(await page.run(text(`${row('转场/嗖.wav')} .list-item-duration`)), '0.8 秒');
     assert.deepEqual(await page.run(`[...document.querySelectorAll('${row('叮.wav')} [data-act]')].map((b) => b.dataset.act)`),
-      ['play', 'star', 'finder'], '没有比较和删除');
+      ['play', 'star', 'finder', 'delete'], '没有比较区');
     assert.deepEqual(await page.run(`[...document.querySelectorAll('.app-categories .nav-item')].map((a) => a.textContent.trim())`),
       ['环境1', '转场2', '未分类1'], '分类按名字排，「未分类」最后');
     assert.equal(await page.run(text('h1')), '全部音效');
@@ -89,7 +89,7 @@ describe('音效页', { skip }, () => {
     await page.click('[data-mode="sfx"]');
   });
 
-  test('星标：点星星收进星标，和歌的星标存在一起；右键菜单只有星标和在访达中显示', async () => {
+  test('星标：点星星收进星标，和歌的星标存在一起；右键菜单是星标、在访达中显示、永久删除', async () => {
     await page.waitFor(`${names}.length === 4`, '列表在');
     await page.click(`${row('叮.wav')} [data-act="star"]`);
     await page.waitFor(`document.querySelector('${row('叮.wav')} [data-act="star"]').classList.contains('is-on')`, '星星亮了');
@@ -100,7 +100,7 @@ describe('音效页', { skip }, () => {
     assert.deepEqual(await page.run(names), ['叮']);
     await rightClick(page, `${row('叮.wav')} .list-item-text`);
     assert.deepEqual(await page.run(`[...document.querySelectorAll('.menu.is-context .menu-item')].map((b) => b.textContent.trim())`),
-      ['取消星标', '在访达中显示']);
+      ['取消星标', '在访达中显示', '永久删除…']);
     await page.key('Escape');
     await page.click('.app-nav[data-for="sfx"] [data-view="all"]');
   });
@@ -110,6 +110,21 @@ describe('音效页', { skip }, () => {
     await page.waitFor(`${names}.length === 4`, '重开后直接是音效列表');
     await page.waitFor(`document.querySelector('${row('叮.wav')} [data-act="star"]')?.classList.contains('is-on')`, '星星亮着');
     assert.equal((await page.run(names))[0], '叮', '星标的排在最前面');
+  });
+
+  test('永久删除：先问一句，确认后那个音效从列表和音效库里都没了；右键菜单最后一项是永久删除', async () => {
+    await rightClick(page, `${row('转场/嗖.wav')} .list-item-text`);
+    const items = await page.run(`[...document.querySelectorAll('.menu.is-context .menu-item')].map((b) => b.textContent.trim())`);
+    assert.equal(items.at(-1), '永久删除…');
+    await page.key('Escape');
+    await page.click(`${row('转场/嗖.wav')} [data-act="delete"]`);
+    await page.waitFor(`document.querySelector('.dialog-title')?.textContent === '永久删除「嗖」？'`, '先问一句');
+    await page.click('[data-answer="yes"]');
+    await page.waitFor(`${names}.length === 3`, '列表里没了');
+    assert.ok(!(await page.run(names)).includes('嗖'));
+    await page.waitFor(`document.querySelector('.toast')?.textContent.includes('已永久删除「嗖」')`, '提示删掉了');
+    const left = (await (await fetch(`${server.url}/api/sfx`)).json()).effects.map((e) => e.name);
+    assert.deepEqual(sorted(left), sorted(['上升', '雨声', '叮']), '音效库里也没了');
   });
 
   test('页面上没有没接住的脚本错误', () => {

@@ -29,7 +29,7 @@ from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
-from sfx_library import SfxLibrary, public as public_sfx  # noqa: E402
+from sfx_library import PREFIX as SFX_PREFIX, SfxLibrary, public as public_sfx  # noqa: E402
 from song_archive import HOW_MANUAL  # noqa: E402
 from song_import import ImportRefused, Importer, handle as import_action  # noqa: E402
 from song_details import DetailsRefused, SongDetails  # noqa: E402
@@ -114,12 +114,15 @@ _pool_dir = load_settings().get('coverPool')
 POOL = CoverPool(_pool_dir if isinstance(_pool_dir, str) and _pool_dir.strip() else None, DATA / 'cover-pool')
 
 
-_jianying = load_settings().get('jianyingMusic')
-JIANYING = Path(_jianying).expanduser() if isinstance(_jianying, str) and _jianying.strip() \
-    else Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music'          # 剪映专业版放用过的音乐的地方
+def folder_setting(name: str, default: Path) -> Path:
+    """本机设置里写的文件夹（可以用 ~），没写用 default。"""
+    value = load_settings().get(name)
+    return Path(value).expanduser() if isinstance(value, str) and value.strip() else default
+
+
+JIANYING = folder_setting('jianyingMusic', Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music')   # 剪映专业版放用过的音乐的地方
 IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
-_sfx = load_settings().get('sfxLibrary')
-SFX = SfxLibrary(Path(_sfx).expanduser() if isinstance(_sfx, str) and _sfx.strip() else LIB.parent / '音效库', DATA / 'sfx-index.json')  # 工单-021
+SFX = SfxLibrary(folder_setting('sfxLibrary', LIB.parent / '音效库'), DATA / 'sfx-index.json')   # 音效库（工单-021）
 
 
 def track(item_id):
@@ -240,6 +243,27 @@ def delete_songs(ids, known):
                 traceback.print_exc()
     if done:
         for step in (lambda: set_stars(done, False), lambda: MOODS.forget(done)):
+            try:
+                step()
+            except Exception:
+                traceback.print_exc()
+    return done, notes
+
+
+def delete_effects(ids, known):
+    """真删除这些音效的文件（工单-004），再清掉星标和波形缓存，删除记录里记一行。回 (删掉的, {编号: 没删的原因})。"""
+    done, notes = [], {}
+    for i in ids:
+        fx = known[i]
+        stale = MEDIA.files(fx, ())                                 # 先算好缓存在哪：文件删了就算不出来了
+        try:
+            SFX.delete(i)
+        except DeleteRefused as e:
+            notes[i] = f"没删「{fx['name']}」：{e}"
+            continue
+        done.append(i)
+        for step in (lambda: record(DELETED_LOG, '音效', fx['name'], fx['_audio'].relative_to(SFX.folder).as_posix()),
+                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: set_stars([i], False)):
             try:
                 step()
             except Exception:
@@ -382,12 +406,13 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
         if path.startswith('/api/import/'):
             return self._json(*import_action(IMPORTER, path, body, refresh=lambda: songs_cached(force=True)))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
-        known = songs_cached()
-        if path in ('/api/star', '/api/reveal'):                    # 音效也能打星标、在访达中显示（工单-021）
-            known = known | {str(i): fx for i in raw_ids[:200] if (fx := SFX.get(str(i)))}
-        ids = [str(i) for i in raw_ids[:200] if str(i) in known]
+        known, asked = songs_cached(), [str(i) for i in raw_ids[:200]]
+        effects = any(i.startswith(SFX_PREFIX) for i in asked) and path in ('/api/star', '/api/reveal', '/api/delete')
+        if effects:                                                 # 音效也能打星标、在访达中显示、永久删除（工单-021、004）
+            known = known | {i: fx for i, fx in SFX.items().items() if i in asked}
+        ids = [i for i in asked if i in known]
         if not ids:
-            return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
+            return self._json(404, {'ok': False, 'error': '音效库里没有这个音效' if effects else '曲库里没有这首歌'})
         if path == '/api/star':
             return self._json(200, {'ok': True, 'stars': set_stars(ids, bool(body.get('on')))})
         if path in ('/api/details', '/api/details/restore'):                # 一次只改一首
@@ -395,7 +420,9 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
         if path.startswith('/api/cover/'):
             return self._json(*change_cover(known[ids[0]], body, path))
         if path == '/api/delete':
-            done, notes = delete_songs(ids, known)
+            done, notes = delete_songs([i for i in ids if not i.startswith(SFX_PREFIX)], known)
+            gone, why = delete_effects([i for i in ids if i.startswith(SFX_PREFIX)], known)
+            done, notes = done + gone, notes | why
             # deleted：已经不在曲库里的；notes：没删的原因，或者删掉了但有文件没删干净的说明。一首都没删成回 409
             return self._json(200 if done else 409, {'ok': not notes, 'deleted': done, 'notes': notes, 'error': '；'.join(notes.values())})
         # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
@@ -452,7 +479,7 @@ def main():
     POOL.prune()                                                    # 上次换封面时看过没选的副本：开始接请求之前清，不会清掉这次刚挑的
     IMPORTER.clean()                                                # 上次添加音乐没加的存档、曲库里加到一半的隐藏文件夹
     threading.Thread(target=warm_covers, daemon=True).start()
-    threading.Thread(target=lambda: MEDIA.warm(list(songs_cached().values()) + list(SFX.items().values())), daemon=True).start()
+    threading.Thread(target=lambda: [MEDIA.warm(list(src().values())) for src in (songs_cached, SFX.items)], daemon=True).start()   # 先歌后音效
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:
         srv.serve_forever()

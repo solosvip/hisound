@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'server'))
 import sfx_library  # noqa: E402
 from audio_info import AudioError, duration, mime  # noqa: E402
+from library_delete import DeleteRefused  # noqa: E402
 from sfx_library import SfxLibrary, public, sfx_id  # noqa: E402
 
 
@@ -82,6 +83,15 @@ class SfxLibraryTest(unittest.TestCase):
         self.assertEqual((fx['name'], fx['_audio']), ('新的', self.folder / '转场' / '新的.wav'))
         self.assertIsNone(self.lib.get('甲'), '歌的编号不在音效里找')
         self.assertIsNone(self.lib.get('fx-0000000000000000'))
+
+    def test_delete_removes_only_that_file(self):
+        gone = self.lib.delete(sfx_id('转场/嗖.wav'))
+        self.assertEqual(gone['name'], '嗖')
+        self.assertFalse((self.folder / '转场' / '嗖.wav').exists())
+        self.assertTrue((self.folder / '转场').is_dir(), '分类文件夹留着')
+        self.assertEqual(sorted(self.by_name()), ['叮', '车流'])
+        with self.assertRaises(DeleteRefused):
+            self.lib.delete(sfx_id('转场/嗖.wav'))
 
     def test_a_missing_folder_is_empty_and_is_not_created(self):
         lib = SfxLibrary(self.tmp / '没有这个', self.index)

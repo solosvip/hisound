@@ -73,6 +73,7 @@ const sfx = mountSfx($('#sfx'), {
   stars: () => S.stars,
   star: (ids, on) => star(ids, on, 'sfx'),
   reveal: (ids) => revealSongs(ids),
+  remove: (ids) => removeEffects(ids),
   play: (id, t) => {
     S.owner = 'sfx';
     player.play(id, t);
@@ -84,7 +85,7 @@ const sfx = mountSfx($('#sfx'), {
 mountToast($('#dock'));
 const itemId = (el) => el.dataset.id || el.closest('.list-item')?.dataset.id;
 mountTimeTip((el) => (S.byId.get(itemId(el)) || sfx.effect(itemId(el)))?.dur || 0,
-  (el) => (el.closest('.list-item.is-sfx') ? sfxDurationLabel : durationLabel));
+  (el) => (el.closest('.sfx-item') ? sfxDurationLabel : durationLabel));
 
 const sidebar = mountSidebar($('.app-sidebar'), {
   mode(mode) {
@@ -167,11 +168,11 @@ function emptyText() {
 /** 列表以外的部分：显示哪一块、左边栏、顶栏。 */
 function paintFrame() {
   $$('[data-for]').forEach((part) => { part.hidden = part.dataset.for !== S.mode; });
-  const ready = S.status === 'ready', fx = sfx.looks();
+  const ready = S.status === 'ready', fxLooks = sfx.looks();
   sidebar.paint({ mode: S.mode, view: S.view, counts: counts(S.songs, S.stars, S.now), moods: S.moods, moodColor: S.moodColor, ready,
-    total: S.songs.length, hours: S.hours, sfx: fx.sidebar, query: S.mode === 'sfx' ? sfx.query : S.query });
+    total: S.songs.length, hours: S.hours, sfx: fxLooks.sidebar, query: S.mode === 'sfx' ? sfx.query : S.query });
   const look = { hover: S.hover, volume: S.volume, mode: S.mode };
-  if (S.mode === 'sfx') topbar.paint({ ...fx.topbar, ...look });
+  if (S.mode === 'sfx') topbar.paint({ ...fxLooks.topbar, ...look });
   else topbar.paint({ title: viewTitle(), count: ready ? `${S.shown.length} 首` : '', sort: S.sort, ...look });
 }
 
@@ -290,6 +291,26 @@ async function removeSongs(ids) {
   else toast(gone.size > 1 ? `已永久删除 ${gone.size} 首` : `已永久删除「${songs[0].title}」`);
 }
 
+/** 永久删除音效（工单-004：维护者定音乐和音效都能删）：先问一句，删掉音效库里的文件，再悄悄重读音效库。 */
+async function removeEffects(ids) {
+  const effects = ids.map((id) => sfx.effect(id)).filter(Boolean);
+  if (!effects.length) return;
+  const title = effects.length > 1 ? `永久删除这 ${effects.length} 个音效？` : `永久删除「${effects[0].name}」？`;
+  if (!(await confirmDialog({ title, detail: '音效文件会从磁盘上删掉，不进废纸篓，找不回来。', confirm: '永久删除' }))) return;
+  if (ids.includes(player.state().id)) player.stop();
+  let res;
+  try {
+    res = await deleteSongs(effects.map((fx) => fx.id));
+  } catch (e) {
+    return toast(e.message, { error: true });
+  }
+  res.deleted.forEach((id) => delete S.stars[id]);
+  await sfx.load();
+  const notes = Object.values(res.notes || {});
+  if (notes.length) toast(notes.join('；'), { error: true });
+  else toast(res.deleted.length > 1 ? `已永久删除 ${res.deleted.length} 个音效` : `已永久删除「${effects[0].name}」`);
+}
+
 /** 详情框里改好了（或恢复了、换了封面）：换掉页面上这一首，列表、比较区跟着重画。 */
 function detailsSaved(fresh, how) {
   const song = S.byId.get(fresh.id);
@@ -329,7 +350,7 @@ function songMenu(ids, x, y) {
 }
 
 /* ---------- 键盘 ---------- */
-// 两边都有：⌘F 或 / 跳到搜索框；Esc 先清空搜索、再取消选中。只在音乐里：1～6 切比较区；空格放、停比较区；⌫ 永久删除选中的
+// 两边都有：⌘F 或 / 跳到搜索框；Esc 先清空搜索、再取消选中；⌫ 永久删除选中的。只在音乐里：1～6 切比较区；空格放、停比较区
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if ((e.metaKey && e.key === 'f') || (e.key === '/' && !typing)) {
@@ -338,13 +359,15 @@ document.addEventListener('keydown', (e) => {
   }
   const music = S.mode === 'music';
   if (e.key === 'Escape') return (music ? S.query : sfx.query) ? sidebar.clearSearch() : (music ? list : sfx).clearSelection();
-  if (!music || typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const page = music ? list : sfx;
+  if ((e.key === 'Backspace' || e.key === 'Delete') && page.selected().length) {
+    e.preventDefault();
+    return (music ? removeSongs : removeEffects)(page.selected());
+  }
+  if (!music) return;
   if (/^[1-6]$/.test(e.key)) return compare.switchTo(+e.key - 1);
   if (e.key === ' ' && !e.target.closest('button, a, [role="button"]') && compare.toggle()) return e.preventDefault();
-  if ((e.key === 'Backspace' || e.key === 'Delete') && list.selected().length) {
-    e.preventDefault();
-    removeSongs(list.selected());
-  }
 });
 
 // 页面开着时服务关了：列表留着，上面说一句，点「重试」重新读曲库

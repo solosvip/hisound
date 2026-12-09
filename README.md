@@ -23,7 +23,8 @@ A local music-library browser for video editors: hover a track to audition it fr
 - 拖出去用：把一首直接拖到剪映、访达或桌面；也可以在访达中显示，定位到音频文件
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
 - 音效库：左上角切到「音效」，列出音效库文件夹里的音效，一个子文件夹一类（左边栏按分类看），直接放在里面的算「未分类」；
-  和歌一样悬停试听、点波形跳着听、搜索、排序、星标、右键菜单、拖进剪映或在访达中显示。音效库只读：hiSound 不改、不删、不挪里面的文件
+  和歌一样悬停试听、点波形跳着听、搜索、排序、星标、右键菜单、拖进剪映或在访达中显示、永久删除。hiSound 不改、不挪音效库里的文件；
+  只有你确认永久删除的音效才从磁盘上删掉那一个文件（不进废纸篓、无法恢复，`data/deleted.log` 里记一行）
 - 永久删除：每首的删除按钮、右键菜单或 ⌫，确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
 
 ## 计划中
@@ -160,8 +161,8 @@ hiSound serves a folder of tracks (one sub-folder per track: audio file, cover i
 - Drag a track straight into your editor or Finder, or reveal the file in Finder.
 - Add music by dropping audio files on the window (or picking new songs from the CapCut/Jianying cache): hiSound identifies them,
   you tick the ones to keep, and they are copied into your library in the same folder format. Originals are never touched.
-- A read-only sound-effects library: switch to 音效 (sound effects) to browse a folder of effects, one subfolder per category,
-  with the same hover preview, search, stars and drag-out as songs. It defaults to a 音效库 folder next to your library.
+- A sound-effects library: switch to 音效 (sound effects) to browse a folder of effects, one subfolder per category,
+  with the same hover preview, search, stars, drag-out and permanent delete as songs. It defaults to a 音效库 folder next to your library.
 - Waveforms are generated with ffmpeg and cached locally.
 - Your library is never changed, except by songs you add, a permanent delete you confirm, and title/artist/album edits you save (the old details file is backed up and can be restored). The server only listens on `127.0.0.1`.
   Adding music is the only thing that goes online: a short audio fingerprint (not the audio) is sent to Shazam to identify each song.

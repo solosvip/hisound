@@ -1,8 +1,10 @@
-"""音效库（工单-021，规格-04）：一个文件夹里的音频文件就是音效。只读：不改、不删、不挪里面的文件，也不建这个文件夹。
+"""音效库（工单-021，规格-04）：一个文件夹里的音频文件就是音效。不改、不挪里面的文件，也不建这个文件夹；
+只有你在页面上确认「永久删除」的音效，才把那个文件真删掉（工单-004：维护者定音乐和音效都能删，不进废纸篓）。
 
   SfxLibrary(音效库文件夹, 时长记录文件)
   items()       现读文件夹，回 {编号: 音效}。时长按「相对路径、大小、修改时间」记在时长记录文件里，没变就不重读
   get(编号)     这个音效；上次读到的里面没有，就重读一次文件夹（刚放进去的也找得到）。不是音效的编号回 None
+  delete(编号)  真删掉这个音效的文件，回删掉的那个音效；删不了抛 DeleteRefused（一个文件都没动）
   public(音效)  给界面的样子（去掉服务自己用的 _ 开头的）
 音效：{ id: 'fx-' 加相对路径算出的 16 位, name: 文件名去掉扩展名, category: 分类, dur: 秒数（读不出来是 0）,
         added: 放进来的时间, file: 文件名, size: 大小, _audio: 文件 }
@@ -19,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from audio_info import AudioError, duration, is_audio
+from library_delete import DeleteRefused, remove_entry
 
 PREFIX = 'fx-'                                                      # 音效的编号都以它开头，和歌的编号（文件夹名）分开
 UNSORTED = '未分类'
@@ -78,6 +81,18 @@ class SfxLibrary:
         if item and item['_audio'].is_file():
             return item
         return self.items().get(item_id)
+
+    def delete(self, item_id: str) -> dict:
+        item = self.get(item_id)
+        if not item:
+            raise DeleteRefused('音效库里已经没有这个音效了')
+        f = item['_audio']
+        if not f.resolve().is_relative_to(self.folder.resolve()):
+            raise DeleteRefused(f'「{f.name}」不在音效库里，不删')
+        remove_entry(f.parent, f)                                   # 不是替身、确实在那一层才删
+        with self._lock:
+            self._items.pop(item_id, None)
+        return item
 
     # ---------- 内部 ----------
     def _walk(self) -> list[tuple[Path, str, os.stat_result]]:
