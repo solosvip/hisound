@@ -152,10 +152,14 @@ class ServerTest(RunningServer):
         for p in ('/audio/不存在', '/audio/..%2F..%2Fetc%2Fpasswd', '/thumb/不存在', '/api/peaks/不存在'):
             self.assertEqual(self.call('GET', p)[0], 404, p)
 
-    def test_new_page_and_its_files(self):
-        code, headers, body = self.call('GET', '/new')
-        self.assertEqual((code, headers['Content-Type']), (200, 'text/html; charset=utf-8'))
-        self.assertIn(b'/app/main.js', body)
+    def test_home_is_the_new_page_and_its_files(self):
+        for path in ('/', '/index.html'):
+            with self.subTest(path=path):
+                code, headers, body = self.call('GET', path)
+                self.assertEqual((code, headers['Content-Type']), (200, 'text/html; charset=utf-8'))
+                self.assertIn(b'/app/main.js', body)
+        code, headers, _ = self.call('GET', '/new')
+        self.assertEqual((code, headers['Location']), (302, '/'), '新页面以前的地址转到首页')
         for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/app/main.js', 'text/javascript')):
             with self.subTest(path=path):
                 code, headers, _ = self.call('GET', path)

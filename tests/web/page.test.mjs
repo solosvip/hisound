@@ -1,4 +1,4 @@
-/* 新页面（/new，工单-005）的底子：列表、搜索、音乐｜音效切换、键盘、出错。用假曲库起服务，在无头 Chrome 里打开真页面，读出页面上显示的东西来断言。 */
+/* 新页面（首页，工单-005 建、工单-011 换到首页）的底子：列表、搜索、音乐｜音效切换、键盘、出错。用假曲库起服务，在无头 Chrome 里打开真页面，读出页面上显示的东西来断言。 */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
@@ -17,7 +17,7 @@ describe('新页面：全部歌曲', { skip }, () => {
   before(async () => {
     server = await startServer(SONGS);
     page = await openPage();
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(loaded, '列表画出来');
   });
   after(async () => {
@@ -118,7 +118,7 @@ describe('新页面：开着的时候服务关了', { skip }, () => {
 
   test('列表留着，上面说一句连不上；服务回来后点「重试」就好了', async () => {
     await page.failRequests('/api/peaks');
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(`document.querySelector('#list > .error-message')`, '列表上面的出错说明');
     assert.match(await page.run(`document.querySelector('#list > .error-message').textContent`), /连不上 hiSound 的服务/);
     assert.equal((await page.run(titles)).length, 4, '列表还在');
@@ -144,7 +144,7 @@ describe('新页面：空曲库、服务没开', { skip }, () => {
   });
 
   test('曲库是空的：说明怎么放歌', async () => {
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(`document.querySelector('#list .empty-state-title')`, '空列表的说明');
     assert.equal(await page.run(`document.querySelector('#list .empty-state-title').textContent`), '曲库里还没有歌');
     assert.equal(await page.run(`document.querySelector('.page-title-count').textContent`), '0 首');
@@ -152,7 +152,7 @@ describe('新页面：空曲库、服务没开', { skip }, () => {
 
   test('读不到曲库：显示连不上的说明；服务回来后点「重试」就好了', async () => {
     await page.failRequests('/api/songs');
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(`document.querySelector('#list .error-message')`, '出错的说明');
     assert.match(await page.run(`document.querySelector('#list .error-message').textContent`), /连不上 hiSound 的服务/);
     await page.failRequests('/api/songs', false);

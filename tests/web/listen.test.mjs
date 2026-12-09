@@ -25,7 +25,7 @@ describe('新页面：听和挑', { skip }, () => {
   before(async () => {
     server = await startServer(SONGS);
     page = await openPage({ width: 1600 });                        // 宽到每首都放得下波形
-    await page.goto(`${server.url}/new`);
+    await page.goto(`${server.url}/`);
     await page.waitFor(loaded, '列表画出来');
     await page.run(TRACE_PLAYBACK);
   });
