@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示。
 只监听 127.0.0.1，只用 Python 标准库；目前对曲库只读（星标等记录存在 data/state.json，不写进曲库）。
+本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
 import array
@@ -19,6 +20,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent                      # 仓库根目录
+sys.path.insert(0, str(ROOT / 'server'))                            # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
+from cover_pool import CoverPool  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
 DATA = Path(os.environ.get('HISOUND_DATA') or ROOT / 'data')         # 星标、缓存等运行记录，不进版本库
@@ -26,6 +29,7 @@ PORT = int(os.environ.get('HISOUND_PORT') or 4391)
 HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 ORIGINS = {f'http://{h}' for h in HOSTS}
 STATE = DATA / 'state.json'
+SETTINGS = DATA / 'settings.json'
 CACHE = DATA / 'cache' / 'thumbs'
 PEAKS = DATA / 'cache' / 'peaks'
 BINS = 120
@@ -79,6 +83,34 @@ def songs_cached(force=False):
         return _scan_cache['songs']
 
 
+def load_settings():
+    """本机设置：读不出来就当没设，并在服务日志里说一声（界面会照旧显示歌曲自带的封面）。"""
+    try:
+        s = json.loads(SETTINGS.read_text(encoding='utf-8'))
+        assert isinstance(s, dict)
+        return s
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, AssertionError):
+        print(f'本机设置 {SETTINGS} 读不出来（要是 JSON 对象），先按没设处理', file=sys.stderr)
+        return {}
+
+
+_pool_dir = load_settings().get('coverPool')
+POOL = CoverPool(_pool_dir if isinstance(_pool_dir, str) and _pool_dir.strip() else None, DATA / 'cover-pool')
+
+
+def cover_of(song):
+    """这首歌显示哪张封面：设了封面池就用池里分给它的那张，否则（或池里没图）用歌曲自带的。"""
+    return POOL.cover_for(song['id']) or song['_cover']
+
+
+def warm_covers():
+    """服务启动后在后台把每首歌的封面先分好，用户翻到时不用等。"""
+    if POOL.active:
+        POOL.warm(list(songs_cached()))
+
+
 def load_state():
     try:
         s = json.loads(STATE.read_text(encoding='utf-8'))
@@ -96,7 +128,7 @@ def save_state(s):
 
 def thumb_for(song):
     """缩略图：第一次用 sips 缩成 JPEG 存进 .cache，之后直接读。失败就退回原图。"""
-    src = song['_cover']
+    src = cover_of(song)
     if not src:
         return None, None
     key = hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
@@ -226,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/songs':
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
-            public = [{k: v for k, v in s.items() if not k.startswith('_')} for s in songs.values()]
+            public = [{k: v for k, v in s.items() if not k.startswith('_')} | {'hasCover': s['hasCover'] or POOL.active} for s in songs.values()]
             return self._json(200, {'songs': public, 'hours': round(total_dur / 3600, 1), 'bytes': sum(s['size'] for s in songs.values()),
                                     'stars': load_state()['stars']})
         if path.startswith('/api/peaks/'):
@@ -244,11 +276,20 @@ class Handler(BaseHTTPRequestHandler):
                 if prefix == '/thumb/':
                     f, ct = thumb_for(song)
                 else:
-                    f, ct = song['_cover'], ('image/png' if song['_cover'] and song['_cover'].suffix.lower() == '.png' else 'image/jpeg')
+                    f = cover_of(song)
+                    ct = 'image/png' if f and f.suffix.lower() == '.png' else 'image/jpeg'
                 if not f:
                     return self._send(404, b'no cover', 'text/plain')
-                return self._send(200, f.read_bytes(), ct, cache='private, max-age=3600')
+                return self._image(f, ct)
         return self._send(404, b'not found', 'text/plain')
+
+    def _image(self, f, ct):
+        """封面图：浏览器每次带着上回的标记（ETag）问一句，图没变回 304、不重传；换了封面（比如开了封面池）马上看到新的。"""
+        st = f.stat()
+        tag = '"' + hashlib.sha1(f'{f}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:16] + '"'
+        if self.headers.get('If-None-Match') == tag:
+            return self._send(304, b'', ct, {'ETag': tag}, cache='private, no-cache')
+        return self._send(200, f.read_bytes(), ct, {'ETag': tag}, cache='private, no-cache')
 
     def _audio(self, f):
         size = f.stat().st_size
@@ -340,7 +381,10 @@ def main():
     except OSError:
         sys.exit(f'端口 {PORT} 已被占用（可能已经在运行）：直接打开 http://127.0.0.1:{PORT}/')
     srv.daemon_threads = True
+    threading.Thread(target=warm_covers, daemon=True).start()
     threading.Thread(target=warm_peaks, daemon=True).start()
+    if POOL.active and not POOL.folder.is_dir():
+        print(f'封面池的文件夹找不到：{POOL.folder}（已分好的封面照常显示，没分的先用歌曲自带的封面）', file=sys.stderr, flush=True)
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:
         srv.serve_forever()
