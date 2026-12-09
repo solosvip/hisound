@@ -5,7 +5,8 @@
   get(编号)     这个音效；上次读到的里面没有，就重读一次文件夹（刚放进去的也找得到）。不是音效的编号回 None
   public(音效)  给界面的样子（去掉服务自己用的 _ 开头的）
 音效：{ id: 'fx-' 加相对路径算出的 16 位, name: 文件名去掉扩展名, category: 分类, dur: 秒数（读不出来是 0）,
-        added: 放进来的时间（文件的修改时间）, file: 文件名, size: 大小, _audio: 文件 }
+        added: 放进来的时间, file: 文件名, size: 大小, _audio: 文件 }
+放进来的时间取文件的修改时间和状态改变时间里晚的那个：在访达里复制进来的文件保留原来的修改时间，状态改变时间是复制进来的那一刻。
 分类是它所在的第一层子文件夹的名字（更深的也算这一类）；直接放在音效库里的是「未分类」。隐藏的文件和文件夹、符号链接不算。
 """
 from __future__ import annotations
@@ -66,7 +67,7 @@ class SfxLibrary:
             for f, rel, st in found:
                 item_id = sfx_id(rel)
                 self._items[item_id] = {'id': item_id, 'name': f.stem, 'category': rel.split('/')[0] if '/' in rel else UNSORTED,
-                                        'dur': index[rel][2], 'added': st.st_mtime, 'file': f.name, 'size': st.st_size, '_audio': f}
+                                        'dur': index[rel][2], 'added': max(st.st_mtime, st.st_ctime), 'file': f.name, 'size': st.st_size, '_audio': f}
             return dict(self._items)
 
     def get(self, item_id: str) -> dict | None:
