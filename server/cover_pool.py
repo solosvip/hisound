@@ -150,11 +150,9 @@ class CoverPool:
                 return fp if copy.is_file() or save_copy(Path(f.name), copy) else None
 
     def choose(self, song_id: str, fp: str) -> bool:
-        if not self.image(fp):
-            return False
-        with self._lock:
+        with self._lock:                                          # 拿着锁再看副本在不在：同时删歌放回这张图时，不会记下一张没有副本的
             records = self._load()
-            if records is None:
+            if not self.image(fp) or records is None:
                 return False                                      # 记录坏了：不写，免得把所有歌重分一遍
             src = self._images().get(fp) if self.folder else None
             records[song_id] = {'image': fp, 'from': src.relative_to(self.folder).as_posix() if src else '自己选的图',

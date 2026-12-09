@@ -145,7 +145,7 @@ def public_song(song, moods):
 def change_cover(song, body, path):
     """详情框里换封面（工单-018）：shuffle 从封面池挑一张给框里预览，set 是点了保存、这首换成这张。回 (状态码, 回给界面的)。"""
     if path.endswith('/shuffle'):
-        seen = [str(s) for s in body.get('seen')[:200]] if isinstance(body.get('seen'), list) else []
+        seen = [str(s) for s in body.get('seen')[-200:]] if isinstance(body.get('seen'), list) else []   # 留最近看的：最后一张是正在预览的
         fp = POOL.candidate(song['id'], seen)
         if not fp:
             return 409, {'ok': False, 'error': '封面池里没有别的图了' if POOL.folder else '没开封面池'}
@@ -364,11 +364,13 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         path = self.path.split('?', 1)[0]
         if not self._host_ok() or path not in WRITES or (self.headers.get('Origin') or '') not in ORIGINS:
+            self.close_connection = True                            # 没读的内容还留在连接里，不能接着用这条连接
             return self._send(403, b'forbidden', 'text/plain')
         if path == '/api/cover/upload':
             return self._json(*self._upload())
-        n = int(self.headers.get('Content-Length') or 0)
+        n = self._length()
         if n <= 0 or n > MAX_BODY:
+            self.close_connection = True
             return self._json(413, {'ok': False, 'error': '内容大小不对'})
         try:
             body = json.loads(self.rfile.read(n).decode('utf-8'))
@@ -397,9 +399,16 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})
 
 
+    def _length(self):
+        """请求里说的内容长度；没写、不是数字都当 0（回「内容大小不对」，不是服务出错）。"""
+        try:
+            return int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            return 0
+
     def _upload(self):
         """「选图片…」和拖图（工单-018）：图片原样传来，存成封面池的副本，回编号给框里预览；点保存才换。回 (状态码, 回给界面的)。"""
-        n = int(self.headers.get('Content-Length') or 0)
+        n = self._length()
         if n <= 0 or n > MAX_IMAGE:
             self.close_connection = True                            # 没读的内容还留在连接里，不能接着用这条连接
             return 413, {'ok': False, 'error': '图片太大了，最多 30 MB' if n > 0 else '没收到图片'}

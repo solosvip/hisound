@@ -38,7 +38,7 @@ function cardHtml(song, pool) {
     saved(改好后的这首, how) 在保存或恢复成功、框关上以后调；how 是 'edit'（改了字）、'cover'（只换了封面）或 'restore'。 */
 export function openDetails(song, { saved, pool = false }) {
   let busy = false, result = null;
-  const { card, close } = openDialog({
+  const { card, scrim, close } = openDialog({
     cls: 'details-dialog', labelledby: 'details-title', html: cardHtml(song, pool),
     holds: () => busy,                                     // 正在保存时 Esc、点遮罩不关：存好了列表要跟着变，出错了要在框里说
     onClose: () => result && saved(...result),
@@ -52,7 +52,7 @@ export function openDetails(song, { saved, pool = false }) {
   const input = (key) => $(`input[name="${key}"]`, card);
   const error = $('.error-message', card), restoreButton = $('[data-act="restore"]', card), saveButton = $('[data-act="save"]', card);
   const title = input('title');
-  const picker = coverPicker(card, song.id, { onError: (message) => showError(message) });
+  const picker = coverPicker(card, scrim, song.id, { onError: (message) => showError(message), saving: () => busy });
   title.focus();
   title.setSelectionRange(title.value.length, title.value.length);
 

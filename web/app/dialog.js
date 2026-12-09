@@ -7,7 +7,7 @@ let closeOpen = null;
 const FOCUSABLE = 'button:not([disabled]):not([hidden]), input:not([disabled]), [tabindex="0"]';
 
 /** 打开一个框。html 是卡片里面的内容，cls 给卡片加的类名，role、labelledby、describedby 照无障碍写法填。
-    回 { card, close }：close(answer) 关上框，再调 onClose(answer)；按 Esc、点遮罩等于 close(false)，holds() 回 true 时（比如正在保存）不关。
+    回 { card, scrim, close }：scrim 是框后面那层遮罩；close(answer) 关上框，再调 onClose(answer)；按 Esc、点遮罩等于 close(false)，holds() 回 true 时（比如正在保存）不关。
     打开时焦点在卡片上（不在任何按钮上）；第一次按 Tab 到框里第一个能点的东西。onKey(e) 先看每一次按键，回 true 表示它处理了。 */
 export function openDialog({ html, cls = '', role = 'dialog', labelledby, describedby, onClose, onKey, holds = () => false }) {
   closeOpen?.(false);
@@ -51,7 +51,7 @@ export function openDialog({ html, cls = '', role = 'dialog', labelledby, descri
   closeOpen = close;
   document.addEventListener('keydown', keydown, true);
   scrim.addEventListener('mousedown', (e) => { if (e.target === scrim && !holds()) close(false); });
-  return { card, close };
+  return { card, scrim, close };
 }
 
 /** 确认框：宋体标题说清要做什么，下面一句后果，右下「取消」和红色的确认。按回车不会误删（焦点不在按钮上）。

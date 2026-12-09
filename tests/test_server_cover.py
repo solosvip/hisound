@@ -75,7 +75,7 @@ class CoverChangeServerTest(CoverCalls):
         code, res = self.upload(b'just text')
         self.assertEqual(code, 415)
         self.assertIn('不是图片', res['error'])
-        code, res = self.upload(b'x', {'Origin': self.origin, 'Content-Length': str(MAX_IMAGE + 1)})
+        code, res = self.upload(None, {'Origin': self.origin, 'Content-Length': str(MAX_IMAGE + 1)})   # 只发请求头：服务不读正文就回
         self.assertEqual(code, 413)
         self.assertIn('30 MB', res['error'])
         self.assertEqual(self.upload(b'')[0], 413, '没收到图片')

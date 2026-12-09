@@ -13,12 +13,13 @@ export const coverToolsHtml = (pool) => `<div class="details-cover-tools">
 
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
 
-/** 接上框里封面的按钮和拖图，songId 是这首的编号。onError(一句话) 出错时说（空字符串是清掉）。
-    回 { chosen() }：等手上这次换图做完，回预览着的那张的编号；没换过是 null。 */
-export function coverPicker(card, songId, { onError }) {
+/** 接上框里封面的按钮和拖图：card 是详情框，scrim 是它后面的遮罩，songId 是这首的编号。
+    onError(一句话) 出错时说（空字符串是清掉）；saving() 回 true 时（正在保存）不再换图。
+    回 { chosen() }：等手上这次换图做完，回预览着的那张的编号（没换过是 null）；这次换图没成就抛出原因，保存不能当没事。 */
+export function coverPicker(card, scrim, songId, { onError, saving }) {
   const cover = $('.details-cover', card), file = $('input[type="file"]', card);
   const seen = [];                                         // 这次框里看过的：「换一张」不再给它们
-  let image = null, pending = Promise.resolve();
+  let image = null, failed = null, pending = Promise.resolve();
 
   /** 先把这张图下载好（换图途中封面一明一暗），再停下明暗、盖在旧的上面淡入，淡入完拿掉旧的。 */
   const load = (id) => new Promise((resolve, reject) => {
@@ -47,7 +48,7 @@ export function coverPicker(card, songId, { onError }) {
   }
 
   function take(get) {
-    if (cover.classList.contains('is-loading')) return;    // 上一张还没换好
+    if (cover.classList.contains('is-loading') || saving()) return;   // 上一张还没换好，或者正在保存
     onError('');
     setLoading(true);
     pending = (async () => {
@@ -58,7 +59,9 @@ export function coverPicker(card, songId, { onError }) {
         setLoading(false);                                 // 明暗是透明度动画，不先停下，淡入就不会动
         reveal(img);
         image = id;
+        failed = null;
       } catch (e) {
+        failed = e;
         onError(e.message);
       } finally {
         setLoading(false);
@@ -96,7 +99,7 @@ export function coverPicker(card, songId, { onError }) {
     cover.classList.remove('is-over');
     useFile(e.dataTransfer.files[0]);
   });
-  const scrim = card.parentElement;                        // 图片放在框里别处、框外面：不让浏览器打开这张图把页面换掉
+  // 图片放在框里别处、框外面：不让浏览器打开这张图把页面换掉
   scrim.addEventListener('dragover', (e) => {
     if (!hasFiles(e) || cover.contains(e.target)) return;
     e.preventDefault();
@@ -104,5 +107,11 @@ export function coverPicker(card, songId, { onError }) {
   });
   scrim.addEventListener('drop', (e) => { if (hasFiles(e)) e.preventDefault(); });
 
-  return { chosen: async () => (await pending, image) };
+  return {
+    async chosen() {
+      await pending;
+      if (failed) throw failed;
+      return image;
+    },
+  };
 }

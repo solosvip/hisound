@@ -59,7 +59,7 @@ describe('新页面：详情框里换封面', { skip }, () => {
     await openDetails('晚风');
     await page.click(`${DIALOG} [data-act="shuffle"]`);
     await page.waitFor(previewing, '框里换上了预览');
-    const picked = await page.run(`document.querySelector('${DIALOG} .details-cover img').getAttribute('src').split('/').pop()`);
+    const picked = await page.run(`document.querySelector('${DIALOG} .details-cover img[src^="/cover-image/"]').getAttribute('src').split('/').pop()`);
     await page.click(`${DIALOG} [data-act="save"]`);
     await page.waitFor(`!${open}`, '框关上');
     const after = (await stored('晚风')).coverKey;
