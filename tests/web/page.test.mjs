@@ -65,12 +65,55 @@ describe('新页面：全部歌曲', { skip }, () => {
     assert.equal((await page.run(titles)).length, 12);
   });
 
+  test('键盘：⌘F 跳到搜索框、Esc 清空搜索；在两格切换上按左右方向键换音乐、音效', async () => {
+    await page.run('document.activeElement.blur()');
+    await page.key('f', 4);
+    assert.equal(await page.run(`document.activeElement === document.querySelector('.search-field input')`), true, '⌘F 跳到搜索框');
+    await page.type('.search-field input', 'neon');
+    await page.run('document.activeElement.blur()');
+    await page.key('Escape');
+    assert.equal(await page.run(`document.querySelector('.search-field input').value`), '', '不在搜索框里按 Esc 也清空');
+    assert.equal((await page.run(titles)).length, 12);
+    await page.run(`document.querySelector('[data-mode="music"]').focus()`);
+    await page.key('ArrowRight');
+    assert.equal(await page.run(`document.querySelector('#sfx').hidden`), false, '右方向键切到音效');
+    await page.key('ArrowLeft');
+    assert.equal(await page.run(`document.querySelector('#list').hidden`), false, '左方向键切回音乐');
+  });
+
   test('页面上没有没接住的脚本错误', () => {
     assert.deepEqual(page.errors, []);
   });
 });
 
-describe('新页面：空曲库、服务断了', { skip }, () => {
+describe('新页面：开着的时候服务关了', { skip }, () => {
+  let server, page;
+  before(async () => {
+    server = await startServer(SONGS.slice(0, 4));
+    page = await openPage({ width: 1600 });                        // 宽到每首都放得下波形，打开就会去拿波形
+  });
+  after(async () => {
+    await page?.close();
+    await server?.stop();
+  });
+
+  test('列表留着，上面说一句连不上；服务回来后点「重试」就好了', async () => {
+    await page.failRequests('/api/peaks');
+    await page.goto(`${server.url}/new`);
+    await page.waitFor(`document.querySelector('#list > .error-message')`, '列表上面的出错说明');
+    assert.match(await page.run(`document.querySelector('#list > .error-message').textContent`), /连不上 hiSound 的服务/);
+    assert.equal((await page.run(titles)).length, 4, '列表还在');
+    await page.failRequests('/api/peaks', false);
+    await page.click('#list .error-message button');
+    await page.waitFor(`!document.querySelector('#list > .error-message') && ${loaded}`, '重试后说明消失、列表还在');
+  });
+
+  test('页面上没有没接住的脚本错误', () => {
+    assert.deepEqual(page.errors, []);
+  });
+});
+
+describe('新页面：空曲库、服务没开', { skip }, () => {
   let server, page;
   before(async () => {
     server = await startServer([]);

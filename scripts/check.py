@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -102,17 +103,20 @@ def run_command(name, command):
         result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     except OSError as error:
         return [f'{name}：命令没法运行（{error}）'], []
+    lines = result.stdout.decode('utf-8', 'replace').strip().splitlines()
     if result.returncode == 0:
-        return [], []
-    tail = result.stdout.decode('utf-8', 'replace').strip().splitlines()[-OUTPUT_TAIL:]
-    return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(tail)], []
+        # node --test 最后几行是「ℹ tests 23」「ℹ pass 23」「ℹ skipped 0」：通过时也列出来，看得出测试真的跑了、没有整批跳过
+        counts = [line[2:] for line in lines if re.match(r'ℹ (tests|pass|skipped|todo) \d+$', line)]
+        return [], [f'{name}：' + '，'.join(counts)] if counts else []
+    return [f'{name} 没通过（退出码 {result.returncode}）：\n        ' + '\n        '.join(lines[-OUTPUT_TAIL:])], []
 
 
 def check_project_commands():
     errors, notes = [], []
     for name, command in PROJECT_CHECKS:
-        found, _ = run_command(name, command)
+        found, said = run_command(name, command)
         errors += found
+        notes += said
     if not PROJECT_CHECKS:
         notes.append('没有（tests/ 下的 unittest 在「测试」一项里跑；有别的测试命令再加进 scripts/check.py 的 PROJECT_CHECKS）')
     return errors, notes

@@ -27,9 +27,9 @@ button:disabled { cursor: default; }
 
 /* 两格切换（音乐｜音效）：浅灰的槽里一块浮起来的白底，切换时滑过去。几格就设 --segmented-count，选中第几格（从 0 数）设 --segmented-index */
 .segmented { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--segmented-height);
-  padding: var(--spacing-line-strong); border-radius: var(--segmented-rounded); background: var(--segmented-background); }
-.segmented::before { content: ""; position: absolute; top: var(--spacing-line-strong); bottom: var(--spacing-line-strong); left: var(--spacing-line-strong);
-  width: calc((100% - var(--spacing-line-strong) * 2) / var(--segmented-count, 2)); border-radius: var(--segmented-rounded);
+  padding: var(--segmented-padding); border-radius: var(--segmented-rounded); background: var(--segmented-background); }
+.segmented::before { content: ""; position: absolute; top: var(--segmented-padding); bottom: var(--segmented-padding); left: var(--segmented-padding);
+  width: calc((100% - var(--segmented-padding) * 2) / var(--segmented-count, 2)); border-radius: var(--segmented-rounded);
   background: var(--segmented-active-background); box-shadow: var(--shadow-control);
   transform: translateX(calc(100% * var(--segmented-index, 0))); transition: transform var(--motion-surface-enter); }
 .segmented-item { position: relative; display: flex; align-items: center; justify-content: center; border-radius: var(--segmented-rounded);

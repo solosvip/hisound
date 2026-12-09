@@ -13,10 +13,16 @@ describe('要显示哪些歌、什么顺序', () => {
     assert.deepEqual(visibleSongs(SONGS).map((s) => s.title), ['Alpha', 'Neon Drift', '夏日汽水', '雾中灯塔', '晚风']);
   });
 
+  test('序号在算出来的列表里从 1 数起，搜索后重新数', () => {
+    assert.deepEqual(visibleSongs(SONGS).map((s) => s.index), [1, 2, 3, 4, 5]);
+    assert.deepEqual(visibleSongs(SONGS, { query: 'neon' }).map((s) => [s.title, s.index]), [['Neon Drift', 1], ['雾中灯塔', 2]]);
+  });
+
   test('不改动传进来的列表', () => {
     const before = SONGS.map((s) => s.title);
     visibleSongs(SONGS);
     assert.deepEqual(SONGS.map((s) => s.title), before);
+    assert.equal(SONGS.some((s) => 'index' in s), false, '序号加在新对象上');
   });
 
   test('搜索歌名或歌手，不分大小写，前后空格不算', () => {

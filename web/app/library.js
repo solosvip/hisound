@@ -1,5 +1,5 @@
-/* 列表的算法：给定曲库里的歌和当前的看法（搜索词），算出显示哪些、什么顺序，以及每首要显示的文字。
-   不碰页面，单独可测（规格-01「测试」）。序号就是在算出来的列表里的位置加 1。 */
+/* 列表的算法：给定曲库里的歌和当前的看法（搜索词），算出显示哪些、什么顺序、各自的序号，以及每首要显示的文字。
+   不碰页面，单独可测（规格-01「测试」）。 */
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -9,9 +9,12 @@ export function matches(song, query) {
   return !q || `${song.title}\n${song.artist}`.toLocaleLowerCase().includes(q);
 }
 
-/** 要显示的歌：按搜索词筛，最近入库的在前，同一时刻入库的按歌名。不改动传进来的数组。 */
+/** 要显示的歌：按搜索词筛，最近入库的在前，同一时刻入库的按歌名；每首带上序号 index（在这个列表里从 1 数起，
+    换视图、搜索都重新数）。返回的是新对象，不改动传进来的歌。 */
 export function visibleSongs(songs, { query = '' } = {}) {
-  return songs.filter((s) => matches(s, query)).sort((a, b) => b.added - a.added || collator.compare(a.title, b.title));
+  return songs.filter((s) => matches(s, query))
+    .sort((a, b) => b.added - a.added || collator.compare(a.title, b.title))
+    .map((s, i) => ({ ...s, index: i + 1 }));
 }
 
 /** 序号那一列按几位数算宽：曲库总首数的位数，至少两位。换列表、搜索时不变，封面不会左右跳。 */

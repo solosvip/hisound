@@ -44,44 +44,75 @@ function makeLibrary(dir, songs) {
   });
 }
 
-/** 用假曲库起一个服务。返回 { url, stop() }。 */
-export async function startServer(songs) {
-  const tmp = mkdtempSync(join(tmpdir(), 'hisound-page-'));
-  const lib = join(tmp, 'lib');
-  mkdirSync(lib);
-  makeLibrary(lib, songs);
-  const port = await freePort();
-  const env = { ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data'), HISOUND_PORT: String(port) };
-  const proc = spawn(process.env.PYTHON || 'python3', ['-I', join(ROOT, 'server', 'server.py')], { env, stdio: ['ignore', 'ignore', 'pipe'] });
-  let log = '';
-  proc.stderr.on('data', (d) => { log += d; });
-  const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; ; i++) {
-    try {
-      if ((await fetch(`${url}/api/songs`)).ok) break;
-    } catch { /* 还没开始听 */ }
-    if (i > 100 || proc.exitCode !== null) throw new Error(`服务 10 秒内没起来：${log}`);
-    await sleep(100);
-  }
-  return {
-    url,
-    async stop() {
-      if (proc.exitCode === null) {
-        proc.kill();
-        await new Promise((r) => proc.once('exit', r));
-      }
-      rmSync(tmp, { recursive: true, force: true });
-    },
-  };
+async function stopProcess(proc) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return;
+  proc.kill();
+  await new Promise((r) => proc.once('exit', r));
 }
 
-/** 开一个无头 Chrome，返回一个页面：goto、run（在页面里算一个表达式）、waitFor、click、type、screenshot、failRequests、close。
-    errors 里攒着页面上没接住的脚本错误，测试结束时应该是空的。 */
+/** 起一个服务进程，等它能回话。端口刚查到空、起的时候被别人占了，服务会退出：换个端口再试。起不来时进程已经停掉。 */
+async function launchServer(env) {
+  let log = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const port = await freePort();
+    const proc = spawn(process.env.PYTHON || 'python3', ['-I', join(ROOT, 'server', 'server.py')],
+      { env: { ...env, HISOUND_PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] });
+    log = '';
+    proc.stderr.on('data', (d) => { log += d; });
+    const url = `http://127.0.0.1:${port}`;
+    for (let i = 0; i <= 100 && proc.exitCode === null; i++) {
+      try {
+        if ((await fetch(`${url}/api/songs`)).ok) return { proc, url };
+      } catch { /* 还没开始听 */ }
+      await sleep(100);
+    }
+    await stopProcess(proc);
+  }
+  throw new Error(`服务起不来：${log}`);
+}
+
+/** 用假曲库起一个服务。返回 { url, stop() }；起不来时临时文件已经清掉。 */
+export async function startServer(songs) {
+  const tmp = mkdtempSync(join(tmpdir(), 'hisound-page-'));
+  try {
+    const lib = join(tmp, 'lib');
+    mkdirSync(lib);
+    makeLibrary(lib, songs);
+    const { proc, url } = await launchServer({ ...process.env, HISOUND_LIBRARY: lib, HISOUND_DATA: join(tmp, 'data') });
+    return {
+      url,
+      async stop() {
+        await stopProcess(proc);
+        rmSync(tmp, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    rmSync(tmp, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** 开一个无头 Chrome，返回一个页面：goto、run（在页面里算一个表达式）、waitFor、click、type、key、screenshot、failRequests、close。
+    errors 里攒着页面上没接住的脚本错误，测试结束时应该是空的。开不起来时 Chrome 已经关掉、临时资料夹已经清掉。 */
 export async function openPage({ width = 1440, height = 900 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'hisound-chrome-'));
-  const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none',
-    `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
+  let chrome;
+  try {
+    chrome = spawnChrome(profile, width, height);
+    return await connect(chrome, profile, width, height);
+  } catch (error) {
+    if (chrome) await stopProcess(chrome);
+    rmSync(profile, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+const spawnChrome = (profile, width, height) => spawn(chromePath, [
+  '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+  '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', `--window-size=${width},${height}`, 'about:blank',
+], { stdio: 'ignore' });
+
+async function connect(chrome, profile, width, height) {
   let port;
   for (let i = 0; !port; i++) {                                 // 端口由 Chrome 自己挑，写在资料夹的 DevToolsActivePort 里
     try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch { /* 还没写 */ }
@@ -113,6 +144,14 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
     ws.send(JSON.stringify({ id, method, params }));
   });
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) || []), fn]);
+  /** 等下一次 method 事件，等到后不再听。 */
+  const once = (method) => new Promise((resolve) => {
+    const fn = (params) => {
+      listeners.set(method, listeners.get(method).filter((f) => f !== fn));
+      resolve(params);
+    };
+    on(method, fn);
+  });
   on('Runtime.exceptionThrown', (p) => errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text));
   await send('Runtime.enable');
   await send('Page.enable');
@@ -133,7 +172,7 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
       }
     },
     async goto(url) {
-      const loaded = new Promise((r) => on('Page.loadEventFired', r));
+      const loaded = once('Page.loadEventFired');
       await send('Page.navigate', { url });
       await loaded;
     },
@@ -142,6 +181,14 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
     /** 往输入框里填字，和人打字一样触发 input 事件。 */
     type: (selector, text) => page.run(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus();
       el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`),
+    /** 按一个键，和人按键一样（keydown、keyup 都发）。modifiers：1 Alt、2 Ctrl、4 ⌘、8 Shift，可以相加。 */
+    async key(key, modifiers = 0) {
+      const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+      const vk = { Escape: 27, ArrowLeft: 37, ArrowRight: 39, '/': 191 }[key] ?? key.toUpperCase().charCodeAt(0);
+      const base = { key, code, modifiers, windowsVirtualKeyCode: vk };
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(key.length === 1 && !modifiers ? { text: key } : {}) });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    },
     async screenshot() {
       return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
     },
@@ -157,8 +204,7 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
     on,
     async close() {
       ws.close();
-      chrome.kill();
-      await new Promise((r) => (chrome.exitCode !== null ? r() : chrome.once('exit', r)));
+      await stopProcess(chrome);
       rmSync(profile, { recursive: true, force: true });
     },
   };

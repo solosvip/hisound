@@ -120,6 +120,8 @@ spacing:
   row-height: 48px
   cover-size: 40px
   waveform-height: 24px
+  waveform-bar: 2px
+  waveform-bar-gap: 3px
   waveform-show-min: 560px
   date-show-min: 720px
   tag-height: 20px
@@ -151,6 +153,7 @@ components:
     typography: "{typography.label-lg}"
     rounded: "{rounded.full}"
     height: "{spacing.control-height}"
+    padding: "{spacing.xs}"
   segmented-hover:
     backgroundColor: "{colors.surface-container-high}"
     textColor: "{colors.on-surface}"
@@ -522,6 +525,8 @@ components:
   内容宽不到 560 收起波形，不到 `date-show-min` 720 收起入库日期。
   三个按钮（星标、在访达中显示、加入比较区）平时只露出点亮的，鼠标移上来才全部出来。
 - 波形收起时，正在播的那首底下有一条细进度线（`line-strong` 粗），从歌名左边起，点它跳到那个位置。
+- 波形画成一根根竖条：条宽 `waveform-bar` 2、条距 `waveform-bar-gap` 3，两头是圆的，最安静的地方留一个圆点。
+  这是画出来的图形（像图标的线宽），不是版面间距，所以不按 4 像素网格。
 - 可点的东西实际点击范围不小于 `hit-target` 44 像素高，图标按钮靠透明的外扩补足。
 - 图标两档：`icon-md` 16（导航、按钮、搜索框里的图标，左边缘对齐成一列）、`icon-sm` 12（下拉箭头、播放键、移出键）。
 

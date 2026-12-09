@@ -7,7 +7,7 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 /* 左边栏：品牌、两格切换、搜索、导航，最底下是曲库总量 */
 .app-sidebar { display: flex; flex-direction: column; min-height: 0; padding: var(--spacing-md); gap: var(--spacing-xs);
   background: var(--app-sidebar-background); color: var(--app-sidebar-color);
-  box-shadow: inset -1px 0 0 var(--color-outline); } /* 右边的细线画在里面、不占宽：里面的东西 208 宽，两格切换每格正好 102，边缘落在整像素上 */
+  box-shadow: inset -1px 0 0 var(--color-outline); } /* 右边的细线画在里面、不占宽：里面的东西 208 宽，两格切换每格正好 100，边缘落在整像素上 */
 .app-sidebar .segmented { margin-top: var(--spacing-sm); }
 .app-sidebar .search-field { margin: var(--spacing-sm) 0; }
 .app-nav[data-for="sfx"] { margin-top: var(--spacing-sm); } /* 音效那边没有搜索框，导航和切换之间照样空开 */
@@ -31,4 +31,7 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 .song-list::-webkit-scrollbar-track { background: transparent; }
 .song-list::-webkit-scrollbar-thumb { background: var(--color-outline-strong); border-radius: var(--rounded-full); border: var(--spacing-xs) solid transparent;
   background-clip: padding-box; }
-.song-list > .error-message { grid-column: 1 / -1; margin-top: var(--spacing-xl); } /* 左右和一首一首的边对齐 */
+.song-list > .error-message { grid-column: 1 / -1; margin: var(--spacing-xl) 0; } /* 左右和一首一首的边对齐 */
+/* 试听做好之前（工单-006）波形还不能点：先不出手形、不出悬停的细线，免得像个点了没反应的东西 */
+.song-list .waveform { cursor: default; }
+.song-list .waveform-hover { display: none; }

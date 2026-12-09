@@ -87,6 +87,8 @@
   --spacing-row-height: 48px;
   --spacing-cover-size: 40px;
   --spacing-waveform-height: 24px;
+  --spacing-waveform-bar: 2px;
+  --spacing-waveform-bar-gap: 3px;
   --spacing-waveform-show-min: 560px;
   --spacing-date-show-min: 720px;
   --spacing-tag-height: 20px;
@@ -129,6 +131,7 @@
   --segmented-letter-spacing: var(--letter-spacing-label-lg);
   --segmented-rounded: var(--rounded-full);
   --segmented-height: var(--spacing-control-height);
+  --segmented-padding: var(--spacing-xs);
   --segmented-hover-background: var(--color-surface-container-high);
   --segmented-hover-color: var(--color-on-surface);
   --segmented-active-background: var(--color-surface-container);
