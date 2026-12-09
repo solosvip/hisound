@@ -149,14 +149,14 @@ function paintFrame() {
   else topbar.paint({ title: viewTitle(), count: ready ? `${S.shown.length} 首` : '', ...look });
 }
 
-/** 列表（顺带刷新列表以外的部分，首数跟着变）。 */
-function paintList() {
+/** 列表（顺带刷新列表以外的部分，首数跟着变）。opts.moved：刚改了星标的歌，给了就让各首滑到新位置。 */
+function paintList(opts) {
   if (S.view.type === 'mood' && !moodOf(S.view.id)) S.view = { type: 'all' };     // 看着的情绪被删了，回到全部
   S.shown = S.status === 'ready' ? visibleSongs(S.songs, { view: S.view, query: S.query, sort: S.sort, stars: S.stars, now: S.now }) : [];
   if (S.status === 'loading') list.showSkeleton();
   else if (S.status === 'error') list.showError(S.error);
   else if (!S.shown.length) list.showEmpty(...emptyText());
-  else list.showSongs(S.shown, (s) => ({ moodOf, starred: s.id in S.stars, compared: compare.has(s.id) }));
+  else list.showSongs(S.shown, (s) => ({ moodOf, starred: s.id in S.stars, compared: compare.has(s.id) }), opts);
   paintFrame();
 }
 
@@ -189,7 +189,7 @@ async function star(ids, on) {
   } catch (e) {
     return toast(e.message, { error: true });
   }
-  paintList();                                               // 加了星标的排在最前面，点了就重排（工单-014）
+  paintList({ moved: ids });                                 // 加了星标的排在最前面，点了各首滑到新位置（工单-014、015）
 }
 
 function revealSongs(ids) {

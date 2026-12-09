@@ -89,6 +89,35 @@ describe('新页面：整理歌', { skip }, () => {
     assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '取消星标回到原来的位置');
   });
 
+  test('点星标时各首滑到新位置：行是挪过去的，不重画（封面、波形不闪）；系统要求减少动态效果时直接排好', async () => {
+    const row = (t) => `document.querySelector('${rowOf(id(t))}')`;
+    const starButton = `${row('Alpha')}.querySelector('[data-act="star"]')`;
+    await page.reduceMotion(false);
+    await page.run(`(() => {                                       // 记下谁被要求挪动：只看页面上发生了什么，不管怎么实现的
+      window.moved = [];
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        if (this.dataset.id) moved.push(this.dataset.id);
+        return animate.apply(this, args);
+      };
+      window.before = { alpha: ${row('Alpha')}, wind: ${row('晚风')} };
+    })()`);
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`${starButton}.classList.contains('is-on')`, '星星亮了');
+    assert.deepEqual(await page.run(titles), ['Alpha', '晚风', 'Neon Drift', '雾中灯塔']);
+    assert.equal(await page.run(`before.alpha === ${row('Alpha')} && before.wind === ${row('晚风')}`), true, '还是原来那一行，挪过去的');
+    assert.deepEqual((await page.run('moved')).sort(), [id('Alpha'), id('Neon Drift'), id('雾中灯塔'), id('晚风')].sort(), '换了位置的都滑过去');
+    await page.waitFor(`!document.querySelector('#list .is-lifted, #list .is-moving')`, '挪完摘掉浮起的样子');
+
+    await page.reduceMotion(true);
+    await page.run('moved.length = 0');
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`!${starButton}.classList.contains('is-on')`, '星星灭了');
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '取消星标回到原位');
+    assert.deepEqual(await page.run('moved'), [], '减少动态效果：不滑，直接排好');
+    await page.reduceMotion(false);
+  });
+
   test('新建情绪：没有情绪时有说明；点 + 出输入框，按 Esc 放弃不会建，回车才建好', async () => {
     assert.match(await page.run(text('.app-sidebar-hint')), /新建一个情绪/);
     await page.click('[data-act="new-mood"]');
