@@ -14,6 +14,7 @@ jobs:
   check:
     # hiSound 用到 macOS 专有命令（open -R、sips），检查放在 Mac 检查机上
     runs-on: macos-latest
+    timeout-minutes: 20   # 平时一两分钟跑完；卡住时 20 分钟就停，不要一直占着检查机（默认要等 6 小时）
     steps:
       - uses: actions/checkout@v4
         with:

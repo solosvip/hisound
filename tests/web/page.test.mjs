@@ -65,10 +65,15 @@ describe('新页面：全部歌曲', { skip }, () => {
     assert.equal((await page.run(titles)).length, 12);
   });
 
-  test('键盘：⌘F 跳到搜索框、Esc 清空搜索；在两格切换上按左右方向键换音乐、音效', async () => {
+  test('键盘：⌘F 或 / 跳到搜索框、Esc 清空搜索；在两格切换上按左右方向键换音乐、音效', async () => {
+    const inSearch = `document.activeElement === document.querySelector('.search-field input')`;
     await page.run('document.activeElement.blur()');
-    await page.key('f', 4);
-    assert.equal(await page.run(`document.activeElement === document.querySelector('.search-field input')`), true, '⌘F 跳到搜索框');
+    await page.shortcut('f', { metaKey: true });
+    assert.equal(await page.run(inSearch), true, '⌘F 跳到搜索框');
+    await page.run('document.activeElement.blur()');
+    await page.key('/');
+    assert.equal(await page.run(inSearch), true, '/ 跳到搜索框');
+    assert.equal(await page.run(`document.querySelector('.search-field input').value`), '', '按 / 不会把 / 打进搜索框');
     await page.type('.search-field input', 'neon');
     await page.run('document.activeElement.blur()');
     await page.key('Escape');

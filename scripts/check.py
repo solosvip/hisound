@@ -39,10 +39,12 @@ PROJECT_CHECKS = [
     ('样式里没有写死的颜色和尺寸', [sys.executable, 'scripts/design/check_style.py']),
     ('DESIGN.md 格式和对比度（官方工具）', [sys.executable, 'scripts/design/lint_design.py']),
     # 新页面：列表的算法直接调；整页用无头 Chrome 打开真页面来测（规格-01）。Node 自带的测试工具，不装第三方包
-    ('页面测试（Node 和无头 Chrome）', ['node', '--test', '--test-reporter=spec', 'tests/web/*.test.mjs']),
+    # 每条测试最多 60 秒；测完有东西没关也强制退出，不让整个检查卡住
+    ('页面测试（Node 和无头 Chrome）', ['node', '--test', '--test-reporter=spec', '--test-timeout=60000', '--test-force-exit', 'tests/web/*.test.mjs']),
 ]
 
 SHOWN = 20          # 每项最多列出多少条问题，免得刷屏
+COMMAND_SECONDS = 600  # 本项目的检查命令最多跑多久；卡住了就停下，把已经输出的东西列出来
 OUTPUT_TAIL = 60    # 命令失败时，保留最后多少行输出（要看得到是哪条测试、为什么）
 
 
@@ -100,9 +102,12 @@ def check_lock_contract():
 
 def run_command(name, command):
     try:
-        result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        result = subprocess.run(command, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=COMMAND_SECONDS)
     except OSError as error:
         return [f'{name}：命令没法运行（{error}）'], []
+    except subprocess.TimeoutExpired as stuck:
+        lines = (stuck.output or b'').decode('utf-8', 'replace').strip().splitlines()[-OUTPUT_TAIL:]
+        return [f'{name} 跑了 {COMMAND_SECONDS} 秒还没完，停下了。卡住前的输出：\n        ' + '\n        '.join(lines)], []
     lines = result.stdout.decode('utf-8', 'replace').strip().splitlines()
     if result.returncode == 0:
         # node --test 最后几行是「ℹ tests 23」「ℹ pass 23」「ℹ skipped 0」：通过时也列出来，看得出测试真的跑了、没有整批跳过

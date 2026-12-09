@@ -10,6 +10,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PATIENCE = 15000;                                          // 跟 Chrome 要一样东西最多等多久；等不到就报是哪一步，不让测试一直卡着
+
+/** promise 在 PATIENCE 内没结果就报错 what。 */
+function patient(promise, what) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what}：${PATIENCE / 1000} 秒没回应`)), PATIENCE); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 /** 这台电脑上的 Chrome；没有时是 undefined。可以用环境变量 CHROME_PATH 指定。 */
 export const chromePath = [
@@ -138,11 +146,11 @@ async function connect(chrome, profile, width, height) {
     }
     (listeners.get(m.method) || []).forEach((fn) => fn(m.params));
   };
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const send = (method, params = {}) => patient(new Promise((resolve, reject) => {
     const id = ++seq;
     waiting.set(id, { resolve, reject, method });
     ws.send(JSON.stringify({ id, method, params }));
-  });
+  }), `Chrome 的 ${method}`);
   const on = (method, fn) => listeners.set(method, [...(listeners.get(method) || []), fn]);
   /** 等下一次 method 事件，等到后不再听。 */
   const once = (method) => new Promise((resolve) => {
@@ -174,21 +182,25 @@ async function connect(chrome, profile, width, height) {
     async goto(url) {
       const loaded = once('Page.loadEventFired');
       await send('Page.navigate', { url });
-      await loaded;
+      await patient(loaded, `打开 ${url}`);
     },
     reload: () => page.goto(page.url),
     click: (selector) => page.run(`document.querySelector(${JSON.stringify(selector)}).click()`),
     /** 往输入框里填字，和人打字一样触发 input 事件。 */
     type: (selector, text) => page.run(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.focus();
       el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); })()`),
-    /** 按一个键，和人按键一样（keydown、keyup 都发）。modifiers：1 Alt、2 Ctrl、4 ⌘、8 Shift，可以相加。 */
-    async key(key, modifiers = 0) {
-      const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
-      const vk = { Escape: 27, ArrowLeft: 37, ArrowRight: 39, '/': 191 }[key] ?? key.toUpperCase().charCodeAt(0);
-      const base = { key, code, modifiers, windowsVirtualKeyCode: vk };
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(key.length === 1 && !modifiers ? { text: key } : {}) });
+    /** 按一个键，和人按键一样（keydown、keyup 都发）。只用来按单个键：带 ⌘ 的组合键 Mac 上的 Chrome 可能自己拦下，
+        测页面对组合键的反应用 shortcut()。 */
+    async key(key) {
+      const { code, vk } = { Escape: { code: 'Escape', vk: 27 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 },
+        ArrowRight: { code: 'ArrowRight', vk: 39 }, '/': { code: 'Slash', vk: 191 } }[key];
+      const base = { key, code, windowsVirtualKeyCode: vk };
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(key.length === 1 ? { text: key } : {}) });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
     },
+    /** 在页面里发一个组合键（比如 ⌘F：shortcut('f', { metaKey: true })），只测页面自己的反应。 */
+    shortcut: (key, mods) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
+      { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`),
     async screenshot() {
       return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
     },
