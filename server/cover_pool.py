@@ -1,10 +1,11 @@
 """封面池（工单-003）：hiSound 里每首歌显示的封面，从使用者指定的一个图片文件夹里随机分一张，分了就不再变。
 
-对外三个入口，都以 CoverPool(图片文件夹, 存放处) 开头：
+对外四个入口，都以 CoverPool(图片文件夹, 存放处) 开头：
   cover_for(歌的编号)  这首歌显示的图（存放处里副本的路径）；第一次问时现分一张。给不出就是 None，由调用方退回歌曲自带的封面
   can_cover(歌的编号)  给不给得出图（不现分）：列表接口用它告诉界面这首有没有封面
   warm(歌的编号们)     先把这些歌都分好（服务启动后在后台跑）
-没设文件夹时三个都什么也不做。曲库里的文件一律不碰。
+  release(歌的编号)    这首歌被删了：分给它的图放回池里，留给新歌；没有别的歌用这张时，副本也删掉
+没设文件夹时 cover_for、can_cover、warm 什么也不做；release 照样清记录（设置去掉以后删的歌，也不该占着图）。曲库里的文件一律不碰。
 
 存放处（hiSound 用 data/cover-pool/）里有两样东西：
   assigned.json  歌的编号 → 图的指纹、分配时图在文件夹里的位置（只给人看）、分配时间
@@ -121,6 +122,16 @@ class CoverPool:
                 self.cover_for(song_id)
             except Exception as e:                                # 一首出错不挡别的歌
                 print(f'封面池：给 {song_id} 分封面时出错：{e}', file=sys.stderr)
+
+    def release(self, song_id: str) -> None:
+        with self._lock:
+            records = self._load()
+            rec = (records or {}).pop(song_id, None)
+            if not rec:
+                return
+            self._save()
+            if not any(r['image'] == rec['image'] for r in records.values()):
+                self._copy_path(rec['image']).unlink(missing_ok=True)
 
     def _ready(self, song_id: str) -> Path | None:
         """已经分好、副本也在：直接给。只读，不用锁。"""

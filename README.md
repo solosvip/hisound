@@ -13,8 +13,9 @@ A local music-library browser for video editors: hover a track to audition it fr
 - 星标：加了星标的歌排在最前面，记录保存在本机
 - 在访达中显示：一键定位到音频文件，再拖到想用的地方
 - 每首歌的波形（由 ffmpeg 解码生成，缓存在本机）
+- 永久删除：确认后从磁盘上删掉这首歌的整个文件夹（音频、封面、详情），**不进废纸篓、无法恢复**；`data/deleted.log` 里记一行删了哪首
 
-「添加新歌自动识别」和「永久删除」在界面里目前只是演示，不会改动你的曲库。
+「添加新歌自动识别」在界面里目前只是演示，不会改动你的曲库。
 
 ## 计划中
 
@@ -35,7 +36,7 @@ python3 -I server/server.py /path/to/your/library
 
 然后用浏览器打开 <http://127.0.0.1:4391/>。服务只监听本机（127.0.0.1），不联网。曲库路径也可以用环境变量 `HISOUND_LIBRARY` 指定。
 
-星标、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。目前 hiSound 对曲库是**只读**的。
+星标、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除，hiSound 不改曲库里的任何文件。
 
 ### 封面池（可选）
 

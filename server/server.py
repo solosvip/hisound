@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示。
-只监听 127.0.0.1，只用 Python 标准库；目前对曲库只读（星标等记录存在 data/state.json，不写进曲库）。
+"""hiSound 的本机小服务：读曲库、给缩略图和波形、放音频、存星标、在访达里显示、删歌。
+只监听 127.0.0.1，只用 Python 标准库。星标等记录存在 data/state.json，不写进曲库；
+唯一会改曲库的是删歌（维护者同意的真删除，工单-004，见 server/library_delete.py）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
@@ -22,6 +23,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent.parent                      # 仓库根目录
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
+from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
 DATA = Path(os.environ.get('HISOUND_DATA') or ROOT / 'data')         # 星标、缓存等运行记录，不进版本库
@@ -30,6 +32,7 @@ HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 ORIGINS = {f'http://{h}' for h in HOSTS}
 STATE = DATA / 'state.json'
 SETTINGS = DATA / 'settings.json'
+DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
 CACHE = DATA / 'cache' / 'thumbs'
 PEAKS = DATA / 'cache' / 'peaks'
 BINS = 120
@@ -126,13 +129,48 @@ def save_state(s):
     os.replace(tmp, STATE)                                          # 原子替换，写到一半断电也不会留下半个文件
 
 
+def cache_key(song, src):
+    """缩略图、波形缓存的文件名：歌的编号 + 源文件的修改时间。源文件一换，缓存自然作废。"""
+    return hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
+
+
+def delete_songs(ids, known):
+    """真删除这些歌（工单-004）：删掉曲库里的整个文件夹，再清掉 hiSound 自己的记录——星标、缩略图和波形缓存、
+    封面池的分配（那张图放回池里）。每删一首在删除记录里记一行。返回 (删掉的, {没删掉的: 原因})。"""
+    done, failed = [], {}
+    for i in ids:
+        song = known[i]
+        try:                                                      # 先记下缓存在哪：文件删了就算不出来了
+            cover = cover_of(song)
+            stale = [PEAKS / f'{cache_key(song, song["_audio"])}.json'] + ([CACHE / f'{cache_key(song, cover)}.jpg'] if cover else [])
+        except OSError:
+            stale = []
+        try:
+            remove_entry(LIB, LIB / i)
+        except (DeleteRefused, OSError) as e:
+            failed[i] = str(e)
+            continue
+        record(DELETED_LOG, '音乐', f"{song['title']} - {song['artist'] or '未知歌手'}", i)
+        for f in stale:
+            f.unlink(missing_ok=True)
+        POOL.release(i)
+        done.append(i)
+    if done:
+        with _state_lock:
+            st = load_state()
+            for i in done:
+                st['stars'].pop(i, None)
+            save_state(st)
+    return done, failed
+
+
 def thumb_for(song):
     """缩略图：第一次用 sips 缩成 JPEG 存进 .cache，之后直接读。失败就退回原图。"""
     src = cover_of(song)
     if not src:
         return None, None
-    key = hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
-    out = CACHE / f'{key}.jpg'
+    out = CACHE / f'{cache_key(song, src)}.jpg'
+    key = out.stem
     if out.is_file():
         return out, 'image/jpeg'
     with _thumb_guard:
@@ -154,8 +192,8 @@ def thumb_for(song):
 def peaks_for(song):
     """波形：解码成 8 kHz 单声道，切成 BINS 段取均方根，再以第 97 百分位为满格归一，存成 0~100 的整数列表。"""
     src = song['_audio']
-    key = hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
-    out = PEAKS / f'{key}.json'
+    out = PEAKS / f'{cache_key(song, src)}.json'
+    key = out.stem
     if out.is_file():
         return json.loads(out.read_text(encoding='utf-8'))
     with _thumb_guard:
@@ -334,7 +372,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _post(self):
         path = self.path.split('?', 1)[0]
-        if not self._host_ok() or path not in ('/api/star', '/api/reveal') or (self.headers.get('Origin') or '') not in ORIGINS:
+        if not self._host_ok() or path not in ('/api/star', '/api/reveal', '/api/delete') or (self.headers.get('Origin') or '') not in ORIGINS:
             return self._send(403, b'forbidden', 'text/plain')
         n = int(self.headers.get('Content-Length') or 0)
         if n <= 0 or n > MAX_BODY:
@@ -359,6 +397,11 @@ class Handler(BaseHTTPRequestHandler):
                         st['stars'].pop(i, None)
                 save_state(st)
             return self._json(200, {'ok': True, 'stars': st['stars']})
+        if path == '/api/delete':
+            done, failed = delete_songs(ids, known)
+            reason = '；'.join(failed.values())
+            return self._json(200 if done else 500, {'ok': not failed, 'deleted': done, 'failed': failed, 'error': reason,
+                                                    'stars': load_state()['stars']})
         # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
         r = subprocess.run(['/usr/bin/open', '-R'] + [str(known[i]['_audio']) for i in ids[:50]], capture_output=True, timeout=15)
         return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})

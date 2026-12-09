@@ -299,7 +299,6 @@ main::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24)}
 <div class="scrim" id="delScrim"><div class="dlg" id="delDlg" role="alertdialog" aria-label="永久删除">
   <header><h2>永久删除这首歌？</h2><button class="x" data-close aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button></header>
   <div class="delbody"><img id="delImg" alt=""><div><div class="tt" id="delT"></div><div class="aa" id="delA"></div><p>会从磁盘删除这首歌的<b>音频、封面和详情</b>，不进废纸篓，<b>无法恢复</b>。</p></div></div>
-  <div class="note"><svg class="i"><use href="#i-info"/></svg>原型演示：这里不会真的删除任何文件</div>
   <footer><span class="sp"></span><button class="btn" data-close id="delNo">取消</button><button class="btn red" id="delYes"><svg class="i"><use href="#i-trash"/></svg>永久删除</button></footer>
 </div></div>
 
@@ -454,14 +453,15 @@ $('#dX').onclick=closeDrawer;$('#dReveal').onclick=()=>reveal(S.sel);$('#dStar')
 $('#dDrag').addEventListener('dragstart',e=>{const s=S.by.get(S.sel);e.dataTransfer.effectAllowed='copy';
   e.dataTransfer.setData('DownloadURL',`audio/mp4:${s.file}:${location.origin}/audio/${enc(s.id)}`)});   // Chrome 里能拖出一份副本；App 版会换成拖出原文件
 
-/* ---------- 删除（原型：只在页面里演示，不动磁盘） ---------- */
+/* ---------- 删除：真删除（工单-004），服务删掉曲库里这首的整个文件夹，删成了才把卡片拿掉 ---------- */
 let delId=null;
 function askDelete(id){const s=S.by.get(id);if(!s)return;stopAudition();delId=id;
   $('#delImg').src=s.hasCover?'/thumb/'+enc(id):'';$('#delT').textContent=s.title;$('#delA').textContent=s.artist||'未知歌手';openModal('#delScrim');setTimeout(()=>$('#delNo').focus(),30)}
-$('#delYes').onclick=()=>{const id=delId,s=S.by.get(id);closeModals();if(!s)return;const el=S.cards.get(id);
-  if(S.sel===id)closeDrawer();el.classList.add('out');
+$('#delYes').onclick=async()=>{const id=delId,s=S.by.get(id);closeModals();if(!s)return;
+  const r=await post('/api/delete',{ids:[id]}).catch(()=>({}));if(!r.ok)return toast(`没删成「${s.title}」：${r.error||'服务没有回应'}`,'','trash');
+  const el=S.cards.get(id);if(S.sel===id)closeDrawer();el.classList.add('out');
   setTimeout(()=>{S.songs=S.songs.filter(x=>x.id!==id);S.by.delete(id);S.cards.delete(id);delete S.stars[id];el.remove();layout(true);stats();
-    toast(`已永久删除「${s.title}」，已记入删除日志（原型演示，文件没动）`,'','trash')},230)};
+    toast(`已永久删除「${s.title}」`,'','trash')},230)};
 
 /* ---------- 弹窗 ---------- */
 function openModal(sel){stopAudition();$(sel).classList.add('show')}
