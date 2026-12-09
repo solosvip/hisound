@@ -275,8 +275,9 @@ async function connect(chrome, profile, width, height) {
     front: () => send('Page.bringToFront'),
     /** 把窗口改成 width × height（看窄窗口下的样子）。 */
     resize: (width, height = 900) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
-    /** 假装系统设了「减少动态效果」（reduce 为 false 时改回来）。 */
-    reduceMotion: (reduce) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : '' }] }),
+    /** 假装系统设了（reduce 为 false：没设）「减少动态效果」。检查机的系统可能开着它，要看动画的测试先明确设成没设。 */
+    reduceMotion: (reduce) => send('Emulation.setEmulatedMedia',
+      { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] }),
     async screenshot() {
       return Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64');
     },

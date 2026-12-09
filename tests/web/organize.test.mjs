@@ -92,6 +92,7 @@ describe('新页面：整理歌', { skip }, () => {
   test('点星标时各首滑到新位置：行是挪过去的，不重画（封面、波形不闪）；系统要求减少动态效果时直接排好', async () => {
     const row = (t) => `document.querySelector('${rowOf(id(t))}')`;
     const starButton = `${row('Alpha')}.querySelector('[data-act="star"]')`;
+    await page.reduceMotion(false);
     await page.run(`(() => {                                       // 记下谁被要求挪动：只看页面上发生了什么，不管怎么实现的
       window.moved = [];
       const animate = Element.prototype.animate;
