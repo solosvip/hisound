@@ -4,11 +4,13 @@
 export const shown = `[...document.querySelectorAll('#list .list-item:not(.is-skeleton)')]`;
 export const titles = `${shown}.map((r) => r.querySelector('.list-item-title').textContent)`;
 export const loaded = `${shown}.length > 0`;
+/* 下面读东西的表达式都整个包在括号里：常拿来接 === 比较，不包的话 ?? 比 === 后算，「等它变成某个值」会一有东西就当成等到了。 */
+
 /** 正在放的那一行的编号；没在放是 null。 */
-export const playing = `document.querySelector('#list .list-item.is-playing')?.dataset.id ?? null`;
+export const playing = `(document.querySelector('#list .list-item.is-playing')?.dataset.id ?? null)`;
 
 /** 第一个符合 selector 的元素的文字；没有是 null。 */
-export const text = (selector) => `document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`;
+export const text = (selector) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? null)`;
 
 /** 假曲库里这首的编号：测试底座把第 i 首放在文件夹「00i 歌名」里，编号就是文件夹名。 */
 export const songId = (songs, title) => `${String(songs.findIndex((s) => s.title === title) + 1).padStart(3, '0')} ${title}`;
@@ -28,8 +30,8 @@ export const menuPick = (label) => `[...document.querySelectorAll('.menu.is-cont
   .find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click()`;
 
 /** 右键菜单里 label 那一项打没打勾：'true'、'false'，或没有这一项时 null。 */
-export const menuChecked = (label) => `[...document.querySelectorAll('.menu.is-context .menu-item')]
-  .find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.getAttribute('aria-checked') ?? null`;
+export const menuChecked = (label) => `([...document.querySelectorAll('.menu.is-context .menu-item')]
+  .find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.getAttribute('aria-checked') ?? null)`;
 
 /** 把 from 拖到 to 上放下：发浏览器拖放时会发的那几个事件。 */
 export const dragTo = (from, to) => `(() => {
