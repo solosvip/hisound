@@ -24,3 +24,11 @@ jobs:
           # PR：和目标分支比；推 main：和推之前的 main 比（新仓库第一次推送时是全 0，check.py 当作没给）
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 scripts/check.py --base "$BASE"
+      - name: 截图比对没过时，把新截图和差异图传上来
+        # 工单-001：tests/web/screens.test.mjs 把这次的截图和差异图写在 out/ 里；在检查页面的 Artifacts 里下载
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: tests/web/screens/out/
+          if-no-files-found: ignore
