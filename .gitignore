@@ -24,3 +24,6 @@ __pycache__/
 
 # 测试素材、AI 之间传的过程材料、问答台页面：只在本机，不进仓库（AGENTS.md D 段）
 项目测试文件/
+
+# 截图比对每次跑出来的新截图和差异图（检查会作为附件上传；存的截图在 tests/web/screens/，进仓库）
+tests/web/screens/out/
