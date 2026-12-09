@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent                      # 仓库根�
 sys.path.append(str(ROOT / 'server'))                               # 用 -I 启动时，Python 不会自动去本文件所在的文件夹找模块
 from cover_pool import CoverPool  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
+import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
 LIB = Path(LIB_ARG).expanduser()
 DATA = Path(os.environ.get('HISOUND_DATA') or ROOT / 'data')         # 星标、缓存等运行记录，不进版本库
@@ -320,6 +321,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path in ('/', '/index.html'):
             return self._send(200, (ROOT / 'web' / 'index.html').read_bytes(), 'text/html; charset=utf-8')
+        if path == '/new':                                          # 新页面：一块块做齐后换到首页（规格-01，工单-011）
+            return self._send(200, (ROOT / 'web' / 'app.html').read_bytes(), 'text/html; charset=utf-8')
         if path == '/api/songs':
             songs = songs_cached(force=True)
             total_dur = sum(s['dur'] for s in songs.values())
@@ -346,11 +349,14 @@ class Handler(BaseHTTPRequestHandler):
                     ct = 'image/png' if f and f.suffix.lower() == '.png' else 'image/jpeg'
                 if not f:
                     return self._send(404, b'no cover', 'text/plain')
-                return self._image(f, ct)
+                return self._file(f, ct)
+        found = web_files.find(ROOT / 'web', unquote(path))         # 界面用的样式、脚本、图标
+        if found:
+            return self._file(*found)
         return self._send(404, b'not found', 'text/plain')
 
-    def _image(self, f, ct):
-        """封面图：浏览器每次带着上回的标记（ETag）问一句，图没变回 304、不重传；换了封面（比如开了封面池）马上看到新的。"""
+    def _file(self, f, ct):
+        """封面图、界面文件：浏览器每次带着上回的标记（ETag）问一句，没变回 304、不重传；换了封面（比如开了封面池）、改了界面马上看到新的。"""
         st = f.stat()
         tag = '"' + hashlib.sha1(f'{f}|{st.st_size}|{st.st_mtime_ns}'.encode()).hexdigest()[:16] + '"'
         if self.headers.get('If-None-Match') == tag:

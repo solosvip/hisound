@@ -4,7 +4,7 @@
 用法：python3 scripts/check.py [--base <git 提交号>]
   --base  对比的基准提交（PR 的目标分支）。给了：行数按「改前 → 改后」比（超过 500 行的只许变短），
           行宽只查这次加进来的行；没给：只查行数硬线（任何源码文件不超过 900 行），行宽跳过。
-检查项：① 文件行数 ② 行宽 ③ 文档登记 ④ 规则文件 ⑤ 锁约定自洽 ⑥ 本项目自己的检查 ⑦ 自动测试（tests/ 下的 unittest）
+检查项：① 文件行数 ② 行宽 ③ 文档登记 ④ 规则文件 ⑤ 锁约定自洽 ⑥ 本项目自己的检查（含页面测试）⑦ 自动测试（tests/ 下的 unittest）
 规则的数字和文档地图在 scripts/guard/guard.json；规则本身在 scripts/guard/ 下各个文件里，这里只负责跑和报。
 """
 from __future__ import annotations
@@ -37,6 +37,8 @@ PROJECT_CHECKS = [
     ('令牌文件和 DESIGN.md 一致', [sys.executable, 'scripts/design/build_tokens.py', '--check']),
     ('样式里没有写死的颜色和尺寸', [sys.executable, 'scripts/design/check_style.py']),
     ('DESIGN.md 格式和对比度（官方工具）', [sys.executable, 'scripts/design/lint_design.py']),
+    # 新页面：列表的算法直接调；整页用无头 Chrome 打开真页面来测（规格-01）。Node 自带的测试工具，不装第三方包
+    ('页面测试（Node 和无头 Chrome）', ['node', '--test', '--test-reporter=spec', 'tests/web/*.test.mjs']),
 ]
 
 SHOWN = 20          # 每项最多列出多少条问题，免得刷屏

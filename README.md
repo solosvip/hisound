@@ -36,6 +36,8 @@ python3 -I server/server.py /path/to/your/library
 
 然后用浏览器打开 <http://127.0.0.1:4391/>。服务只监听本机（127.0.0.1），不联网。曲库路径也可以用环境变量 `HISOUND_LIBRARY` 指定。
 
+按设计规范重做的新页面正在一块块做，先放在 <http://127.0.0.1:4391/new>（左上角可以切「音乐｜音效」，音效还没做）；做齐后换到首页。
+
 星标、本机设置、缩略图和波形缓存放在仓库下的 `data/`（已被 `.gitignore` 忽略）；想放别处，设置环境变量 `HISOUND_DATA`。除了你确认过的永久删除，hiSound 不改曲库里的任何文件。
 
 ### 封面池（可选）
@@ -82,7 +84,8 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
 python3 scripts/check.py
 ```
 
-一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
+一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
+页面测试（`tests/web/`，要 Node 和 Chrome：用无头 Chrome 打开新页面来测，`tests/web/harness.mjs` 是底座）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
 
 本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
 

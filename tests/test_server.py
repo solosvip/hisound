@@ -152,6 +152,20 @@ class ServerTest(RunningServer):
         for p in ('/audio/不存在', '/audio/..%2F..%2Fetc%2Fpasswd', '/thumb/不存在', '/api/peaks/不存在'):
             self.assertEqual(self.call('GET', p)[0], 404, p)
 
+    def test_new_page_and_its_files(self):
+        code, headers, body = self.call('GET', '/new')
+        self.assertEqual((code, headers['Content-Type']), (200, 'text/html; charset=utf-8'))
+        self.assertIn(b'/app/main.js', body)
+        for path, kind in (('/tokens.css', 'text/css'), ('/components.css', 'text/css'), ('/app/main.js', 'text/javascript')):
+            with self.subTest(path=path):
+                code, headers, _ = self.call('GET', path)
+                self.assertEqual((code, headers['Content-Type'].split(';')[0]), (200, kind))
+        code, headers, _ = self.call('GET', '/app/main.js', headers={'If-None-Match': self.call('GET', '/app/main.js')[1]['ETag']})
+        self.assertEqual(code, 304, '没改过的界面文件不重传')
+        for path in ('/app.html', '/../server/server.py', '/%2e%2e/server/server.py', '/app/%2e%2e/%2e%2e/README.md', '/.gitignore'):
+            with self.subTest(path=path):
+                self.assertEqual(self.call('GET', path)[0], 404)
+
     def test_wrong_host_is_rejected(self):
         self.assertEqual(self.call('GET', '/api/songs', headers={'Host': f'evil.example:{self.port}'})[0], 403)
 
