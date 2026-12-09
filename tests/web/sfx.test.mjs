@@ -105,6 +105,13 @@ describe('音效页', { skip }, () => {
     await page.click('.app-nav[data-for="sfx"] [data-view="all"]');
   });
 
+  test('开页面就在音效页：星标照样亮着、排在最前面（音效比曲库先读到时也是）', async () => {
+    await page.reload();
+    await page.waitFor(`${names}.length === 4`, '重开后直接是音效列表');
+    await page.waitFor(`document.querySelector('${row('叮.wav')} [data-act="star"]')?.classList.contains('is-on')`, '星星亮着');
+    assert.equal((await page.run(names))[0], '叮', '星标的排在最前面');
+  });
+
   test('页面上没有没接住的脚本错误', () => {
     assert.deepEqual(page.errors, []);
   });

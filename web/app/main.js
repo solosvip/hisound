@@ -210,6 +210,7 @@ async function load({ quiet = false } = {}) {
   }
   $('#list').style.setProperty('--list-item-index-digits', indexDigits(S.songs.length));   // 序号那一列的宽，按曲库总首数定
   paintList();
+  sfx.paint();                                               // 星标表是跟曲库一起来的：开页面就在音效页时，音效可能先到，这里补上星标
   compare.refresh();
 }
 
