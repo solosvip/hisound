@@ -99,6 +99,33 @@ describe('新页面：详情框', { skip }, () => {
     assert.equal((await stored('Neon Drift')).title, 'Neon Drift');
   });
 
+  test('什么都没改就按保存：框关上，不写曲库、不说改好了', async () => {
+    await openDetails('雾中灯塔');
+    await page.run(`document.querySelector('.toast').classList.remove('is-shown')`);
+    await page.key('Enter');
+    await page.waitFor(`!${open}`, '框关上');
+    assert.equal(await page.run(`document.querySelector('.toast').classList.contains('is-shown')`), false);
+    const res = await fetch(`${server.url}/api/details/${encodeURIComponent(id('雾中灯塔'))}`).then((r) => r.json());
+    assert.equal(res.edited, false, '没写曲库，也就没有可恢复的');
+  });
+
+  test('保存时连不上服务：框不关，框里说为什么，改的字还在', async () => {
+    await openDetails('雾中灯塔');
+    await page.type(`${DIALOG} input[name="title"]`, '雾中灯塔（新）');
+    await page.failRequests('/api/details');
+    try {
+      await page.click(`${DIALOG} [data-act="save"]`);
+      await page.waitFor(`!document.querySelector('${DIALOG} .error-message').hidden`, '框里出错条');
+    } finally {
+      await page.failRequests('/api/details', false);
+    }
+    assert.match(await page.run(text(`${DIALOG} .error-message`)), /连不上/);
+    assert.equal(await page.run(value('title')), '雾中灯塔（新）');
+    assert.equal(await page.run(`document.querySelector('${DIALOG} [data-act="save"]').disabled`), false, '能再点保存');
+    await page.key('Escape');
+    assert.equal((await stored('雾中灯塔')).title, '雾中灯塔');
+  });
+
   test('改过的歌能恢复识别时的详情；恢复以后不再显示这个键', async () => {
     await openDetails('晚风');
     await page.waitFor(`!document.querySelector('${DIALOG} [data-act="restore"]').hidden`, '改过的歌有恢复键');

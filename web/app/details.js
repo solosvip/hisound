@@ -6,17 +6,10 @@
 import { $, $$, esc } from './dom.js';
 import { openDialog } from './dialog.js';
 import { loadDetails, restoreDetails, saveDetails, thumbUrl } from './api.js';
-import { durationLabel } from './library.js';
+import { dateLabel, durationLabel } from './library.js';
 import { NO_COVER } from './rows.js';
 
 const FIELDS = [['title', '歌名', ''], ['artist', '歌手', '未知歌手'], ['album', '专辑', '没有专辑']];
-const SOURCES = { Shazam: 'Shazam 声音指纹', 网易云指纹: '网易云声音指纹', 'QQ 音乐': 'QQ 音乐', 手动确认: '你听过以后确认的' };
-
-const pad = (n) => String(n).padStart(2, '0');
-function dayLabel(seconds) {
-  const d = new Date(seconds * 1000);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 function sizeLabel(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -28,13 +21,13 @@ const field = ([key, label, placeholder], value) => `<label class="text-field" d
 
 function cardHtml(song) {
   const cover = song.hasCover ? `<img src="${thumbUrl(song.id)}" alt="">` : NO_COVER;
-  const meta = [['发行日期', song.date || '没写'], ['时长', durationLabel(song.dur)], ['入库时间', dayLabel(song.added)], ['大小', sizeLabel(song.size)]]
-    .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const meta = [['发行日期', song.date || '没写'], ['时长', durationLabel(song.dur)], ['入库时间', dateLabel(song.added)], ['大小', sizeLabel(song.size)]]
+    .map(([k, v]) => `<dt class="details-meta-label">${k}</dt><dd>${esc(v)}</dd>`).join('');
   return `<div class="dialog-title" id="details-title">详情和封面</div>
     <div class="details-body"><div class="details-cover">${cover}</div>
       <div class="details-fields">${FIELDS.map((f) => field(f, song[f[0]] || '')).join('')}</div></div>
-    <dl class="details-meta">${meta}<dt>文件</dt><dd class="is-wide" title="${esc(song.file)}">${esc(song.file)}</dd>
-      <dt>来源</dt><dd class="is-wide is-wrap" data-how>${esc(SOURCES[song.src] || song.src || '')}</dd></dl>
+    <dl class="details-meta">${meta}<dt class="details-meta-label">文件</dt><dd class="is-wide" title="${esc(song.file)}">${esc(song.file)}</dd>
+      <dt class="details-meta-label">来源</dt><dd class="is-wide is-wrap" data-how>${esc(song.src || '')}</dd></dl>
     <div class="error-message" role="alert" hidden><span></span></div>
     <div class="dialog-actions"><button class="button-ghost" data-act="restore" hidden>恢复识别时的详情</button>
       <button class="button-tool" data-act="cancel">取消</button><button class="button-primary" data-act="save">保存</button></div>`;
@@ -45,6 +38,7 @@ export function openDetails(song, { saved }) {
   let busy = false, result = null;
   const { card, close } = openDialog({
     cls: 'details-dialog', labelledby: 'details-title', html: cardHtml(song),
+    holds: () => busy,                                     // 正在保存时 Esc、点遮罩不关：存好了列表要跟着变，出错了要在框里说
     onClose: () => result && saved(...result),
     onKey(e) {
       if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.isComposing) return false;   // 中文输入法选字时的回车不算
@@ -86,11 +80,15 @@ export function openDetails(song, { saved }) {
     }
   }
 
+  /** 只发真改了的项：详情文件里本来没有的项（比如没写专辑）留空不算改。什么都没改就关上，不写曲库。 */
   function save() {
+    if (busy) return;
     const values = Object.fromEntries(FIELDS.map(([key]) => [key, input(key).value.trim()]));
     if (!values.title) return showError('歌名不能空着', 'title');
     showError('');
-    run('edit', () => saveDetails(song.id, values));
+    const changed = Object.fromEntries(Object.entries(values).filter(([key, v]) => v !== (song[key] || '')));
+    if (!Object.keys(changed).length) return close(false);
+    run('edit', () => saveDetails(song.id, changed));
   }
 
   card.addEventListener('click', (e) => {

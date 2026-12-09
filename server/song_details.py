@@ -3,9 +3,12 @@
 
 对外都以 SongDetails(备份放哪) 开头：
   edit(歌的文件夹, {'title': 歌名, 'artist': 歌手, 'album': 专辑})  改给了的这几项，回改好后的详情（dict）。
-      一项都没变就什么也不写。输入不对、文件读不出来或写不进去，抛 DetailsRefused，曲库里一个文件都没动。
+      只写真变了的项（文件里本来没有、又填了空的，不算变）；一项都没变就什么也不写。
+      输入不对、文件读不出来或写不进去，抛 DetailsRefused，曲库里一个文件都没动。
   restore(歌的文件夹)  写回最早那份备份（hiSound 第一次改它之前的样子），回写回后的详情。写回之前同样先备份现在这份。
   edited(歌的文件夹)  现在的详情和最早那份备份不一样（改过、还没恢复）
+备份认的是歌，不只是文件夹名：备份里的音频（音频SHA256、音频文件）和现在的不一样，就是别的歌留下的
+（同名的文件夹在访达里删了、后来又加回来一首），不能拿来恢复，下次改时清掉重记。
   forget(歌的编号)  删掉这首的全部备份（删歌时用：真删除不留副本）
 
 「歌曲详情.json」照维护者自己的识别脚本的写法写：其余字段和顺序不动，两格缩进、中文不转义、末尾换行；
@@ -26,6 +29,7 @@ from library_delete import plain_error
 INFO = '歌曲详情.json'
 FIELDS = {'title': '歌名', 'artist': '歌手', 'album': '专辑'}     # 界面上的名字 → 详情文件里的字段
 MAX_CHARS = 200
+IDENTITY = ('音频SHA256', '音频文件')                            # 认是不是同一首歌
 CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 
 
@@ -57,31 +61,34 @@ class SongDetails:
         wanted = {FIELDS[k]: clean(k, v) for k, v in changes.items() if k in FIELDS}
         with self._lock:
             info, raw, data = self._read(folder)
-            if all(data.get(k) == v for k, v in wanted.items()):
+            changed = {k: v for k, v in wanted.items() if str(data.get(k) or '') != v}
+            if not changed:
                 return data
+            if self._original(folder.name, data) is None:
+                self.forget(folder.name)                          # 没有备份，或者是别的歌留下的：从这次起重新记
             self._backup(folder.name, raw)
-            data.update(wanted)
+            data.update(changed)
             self._write(info, (json.dumps(data, ensure_ascii=False, indent=2) + '\n').encode('utf-8'))
             return data
 
     def restore(self, folder: Path) -> dict:
         with self._lock:
-            info, raw, _ = self._read(folder)
-            first = self._first(folder.name)
-            if first is None:
+            info, raw, data = self._read(folder)
+            original = self._original(folder.name, data)
+            if original is None:
                 raise DetailsRefused('hiSound 没改过这首的详情，没有可恢复的')
-            original = first.read_bytes()
             if original != raw:
                 self._backup(folder.name, raw)
                 self._write(info, original)
             return json.loads(original.decode('utf-8'))
 
     def edited(self, folder: Path) -> bool:
-        first = self._first(folder.name)
         try:
-            return first is not None and first.read_bytes() != (folder / INFO).read_bytes()
-        except OSError:
+            _, raw, data = self._read(folder)
+            original = self._original(folder.name, data)
+        except DetailsRefused:
             return False
+        return original is not None and original != raw
 
     def forget(self, song_id: str) -> None:
         shutil.rmtree(self._dir(song_id), ignore_errors=True)
@@ -89,9 +96,21 @@ class SongDetails:
     def _dir(self, song_id: str) -> Path:
         return self.backups / song_id
 
-    def _first(self, song_id: str) -> Path | None:
+    def _original(self, song_id: str, current: dict) -> bytes | None:
+        """最早那份备份（hiSound 第一次改这首之前的样子）；没有备份，或者备份是别的歌留下的，回 None。读不出来抛 DetailsRefused。"""
         found = sorted(self._dir(song_id).glob('*.json'))
-        return found[0] if found else None
+        if not found:
+            return None
+        try:
+            raw = found[0].read_bytes()
+        except OSError as e:
+            raise DetailsRefused(f'备份读不出来：{plain_error(e)}') from e
+        try:
+            old = json.loads(raw.decode('utf-8'))
+        except ValueError:
+            return None
+        same = isinstance(old, dict) and all(old.get(k) == current.get(k) for k in IDENTITY)
+        return raw if same else None
 
     def _read(self, folder: Path) -> tuple[Path, bytes, dict]:
         info = folder / INFO

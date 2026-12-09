@@ -105,6 +105,36 @@ class SongDetailsTest(unittest.TestCase):
             self.details.edit(self.song, {'title': '海角七号'})
         self.assertEqual(outside.read_bytes(), self.raw)
 
+    def test_a_field_missing_from_the_file_and_left_empty_is_not_a_change(self):
+        info = {k: v for k, v in ORIGINAL.items() if k != '专辑'}
+        raw = (json.dumps(info, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+        self.info.write_bytes(raw)
+        self.details.edit(self.song, {'title': '海角七号 (Live)', 'album': ''})
+        self.assertEqual(self.info.read_bytes(), raw, '没变：不写、不备份')
+        self.assertEqual(self.backups(), [])
+        self.details.edit(self.song, {'title': '海角七号', 'album': ''})
+        self.assertNotIn('专辑', self.read(), '只写真变了的项，不多出一行空的专辑')
+
+    def test_backups_left_by_another_song_in_the_same_folder_are_not_used(self):
+        self.details.edit(self.song, {'title': '旧歌改过的名字'})
+        # 这个文件夹在访达里删了，后来又以同样的名字加回来一首别的歌
+        other = {**ORIGINAL, '歌名': '另一首', '音频SHA256': 'b' * 64}
+        other_raw = (json.dumps(other, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+        self.info.write_bytes(other_raw)
+        self.assertFalse(self.details.edited(self.song), '不是这首改的，不算改过')
+        with self.assertRaises(DetailsRefused):
+            self.details.restore(self.song)
+        self.assertEqual(self.info.read_bytes(), other_raw, '不拿旧歌的详情盖掉新歌')
+        self.details.edit(self.song, {'title': '另一首（改）'})
+        self.assertEqual(self.details.restore(self.song)['歌名'], '另一首', '旧备份清掉，从新歌第一次改之前记起')
+
+    def test_an_unreadable_backup_is_refused_with_a_reason(self):
+        self.details.edit(self.song, {'title': '海角七号'})
+        self.backups()[0].chmod(0)
+        self.addCleanup(lambda: [b.chmod(0o600) for b in self.backups()])
+        with self.assertRaises(DetailsRefused):
+            self.details.restore(self.song)
+
     def test_forget_removes_the_backups(self):
         self.details.edit(self.song, {'title': '海角七号'})
         self.details.forget('海角七号')

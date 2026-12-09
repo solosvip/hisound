@@ -129,6 +129,9 @@ def save_state(s):
     os.replace(tmp, STATE)                                          # 原子替换，写到一半断电也不会留下半个文件
 
 
+SOURCES = {'Shazam': 'Shazam 声音指纹', '网易云指纹': '网易云声音指纹', 'QQ 音乐': 'QQ 音乐搜索', '手动确认': '你听过以后确认的'}   # 详情没写识别方式时，来源这样说
+
+
 def public_song(song, moods):
     """一首歌给界面的样子：去掉服务自己用的（_ 开头的），带上有没有封面、在哪些情绪里。"""
     return {k: v for k, v in song.items() if not k.startswith('_')} \
@@ -141,7 +144,7 @@ def change_details(song, body, restore=False):
         if restore:
             DETAILS.restore(song['_audio'].parent)
         else:
-            DETAILS.edit(song['_audio'].parent, {k: body[k] for k in ('title', 'artist', 'album') if k in body})
+            DETAILS.edit(song['_audio'].parent, body)
     except DetailsRefused as e:
         return 409, {'ok': False, 'error': str(e)}
     fresh = songs_cached(force=True).get(song['id'])
@@ -261,7 +264,7 @@ class Handler(BaseHTTPRequestHandler):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:
                 return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
-            return self._json(200, {'edited': DETAILS.edited(song['_audio'].parent), 'how': song['_how']})
+            return self._json(200, {'edited': DETAILS.edited(song['_audio'].parent), 'how': song['_how'] or SOURCES[song['src']]})
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:

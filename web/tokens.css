@@ -421,6 +421,7 @@
   --text-field-label-letter-spacing: var(--letter-spacing-label-sm);
   --text-field-placeholder-background: var(--color-surface-container);
   --text-field-placeholder-color: var(--color-on-surface-subtle);
+  --text-field-disabled-color: var(--color-on-disabled);
   --drag-ghost-background: var(--color-inverse-surface);
   --drag-ghost-color: var(--color-inverse-on-surface);
   --drag-ghost-font: var(--font-label-lg);

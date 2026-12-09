@@ -507,6 +507,8 @@ components:
   text-field-placeholder:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-subtle}"
+  text-field-disabled:
+    textColor: "{colors.on-disabled}"
   drag-ghost:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -646,7 +648,7 @@ components:
   下面隔一条细线是只读的详情（`details-meta`：发行日期、时长、入库时间、大小、文件、来源），标签用更浅的字（`details-meta-label`）。
   右下「取消」和「保存」（`button-primary`）；改过详情的歌，左下多一个「恢复识别时的详情」（`button-ghost`）。
 - **输入框（`text-field`）**：上面一行小字标签（`text-field-label`），下面一条 32 高的胶囊框，细描边；聚焦时和搜索框一样朱红描边加一圈浅朱红。
-  内容不对（比如歌名空着）时描边变成错误红，框下面的出错条说为什么。
+  内容不对（比如歌名空着）时描边变成错误红，框下面的出错条说为什么。正在保存时框不能改，字变浅（`text-field-disabled`）。
 - **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts

@@ -52,6 +52,9 @@ class DetailsServerTest(RunningServer):
         self.assertEqual(code, 409)
         self.assertIn('没改过', res['error'])
 
+    def test_source_falls_back_to_a_plain_description(self):
+        self.assertEqual(json.loads(self.call('GET', '/api/details/乙')[2])['how'], 'Shazam 声音指纹', '乙的详情没写识别方式')
+
     def test_unknown_song_is_404(self):
         self.assertEqual(self.post('/api/details', {'id': '../甲', 'title': '新'})[0], 404)
         self.assertEqual(self.call('GET', '/api/details/没有这首')[0], 404)
