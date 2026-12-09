@@ -1,9 +1,8 @@
 /* 波形：峰值从服务拿（120 个 0~100），画成一根根竖条（条宽、条距是 DESIGN.md 的令牌，两头圆，最安静处留一个圆点）。
    一首滚到眼前、而且宽得放得下波形时才去拿（窄窗口里波形是收起的，就不拿）；窗口变宽变窄时按新宽度重画。 */
-import { esc } from './dom.js';
+import { esc, token } from './dom.js';
 import { loadPeaks } from './api.js';
 
-const token = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
 const cache = new Map();                              // 歌的 id → 拿峰值的 Promise（失败的也留着，刷新页面才重拿）
 const tracked = new Map();                            // 一块区域（列表、比较区）→ 正在看着的波形
 
@@ -56,6 +55,9 @@ const near = new IntersectionObserver((entries) => entries.forEach((e) => {
   update(e.target);
 }), { rootMargin: '200px 0px' });
 const sized = new ResizeObserver((entries) => entries.forEach((e) => update(e.target)));
+
+/** 播放进度：波形播过的部分变朱红、播放头走到这里（frac 0～1）。 */
+export const setProgress = (el, frac) => el.style.setProperty('--p', `${Math.max(0, Math.min(1, frac)) * 100}%`);
 
 /** 一块区域重画过之后调一次：开始看着里面的波形（之前看着的那批不再管）。 */
 export function hookWaves(root) {

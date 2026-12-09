@@ -1,0 +1,158 @@
+/* 新页面上整理歌（规格-01）：最近添加、排序、星标、情绪（新建、放进、拖进、改名、拿出、删除）。
+   用假曲库起服务，在无头 Chrome 里打开真页面操作，读页面上显示的东西，也问服务存下了什么。 */
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
+import { daysAgo, dragTo, loaded, menuChecked, menuPick, rightClick, rowOf, songId, text, titles } from './selectors.mjs';
+
+const skip = skipWithoutChrome();
+const SONGS = [
+  { title: '晚风', artist: '林间小屋', dur: 200, added: daysAgo(2) },
+  { title: 'Neon Drift', artist: 'Polar Youth', dur: 120, added: daysAgo(10) },
+  { title: '雾中灯塔', artist: '', dur: 300, added: daysAgo(40) },
+  { title: 'Alpha', artist: 'Zed', dur: 60, added: daysAgo(400) },
+];
+const id = (title) => songId(SONGS, title);
+const MOOD = '.app-moods [data-mood]';
+const toastSays = (part) => `document.querySelector('.toast')?.textContent.includes(${JSON.stringify(part)})`;
+
+describe('新页面：整理歌', { skip }, () => {
+  let server, page;
+  const library = async () => (await fetch(`${server.url}/api/songs`)).json();
+  before(async () => {
+    server = await startServer(SONGS);
+    page = await openPage();
+    await page.goto(`${server.url}/new`);
+    await page.waitFor(loaded, '列表画出来');
+  });
+  after(async () => {
+    await page?.close();
+    await server?.stop();
+  });
+
+  test('最近添加：只列 30 天内入库的', async () => {
+    assert.equal(await page.run(text('[data-view="recent"] .nav-item-count')), '2');
+    await page.click('[data-view="recent"]');
+    assert.equal(await page.run(text('h1')), '最近添加');
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift']);
+    await page.click('[data-view="all"]');
+    assert.equal((await page.run(titles)).length, 4);
+  });
+
+  test('排序：按时长是长的在前；按歌手时没写歌手的排最后；重开页面记得怎么排', async () => {
+    await page.click('[data-act="sort"]');
+    assert.equal(await page.run(`document.querySelector('.menu-anchor .menu').classList.contains('is-open')`), true, '排序菜单打开');
+    await page.click('[data-sort="dur"]');
+    assert.equal(await page.run(`document.querySelector('.menu-anchor .menu').classList.contains('is-open')`), false, '选完菜单收起');
+    assert.deepEqual(await page.run(titles), ['雾中灯塔', '晚风', 'Neon Drift', 'Alpha']);
+    assert.equal(await page.run(text('.sort-label')), '时长');
+    await page.click('[data-act="sort"]');
+    await page.click('[data-sort="artist"]');
+    assert.equal((await page.run(titles)).at(-1), '雾中灯塔', '没写歌手的排最后');
+    await page.reload();
+    await page.waitFor(loaded, '重开后列表画出来');
+    assert.equal(await page.run(text('.sort-label')), '歌手');
+    await page.click('[data-act="sort"]');
+    await page.click('[data-sort="date"]');
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift', '雾中灯塔', 'Alpha'], '最近入库的在前');
+  });
+
+  test('星标：点星星收进星标；在星标里再点一下，这首就不在了', async () => {
+    const starButton = `document.querySelector('${rowOf(id('晚风'))} [data-act="star"]')`;
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`${starButton}.classList.contains('is-on')`, '星星亮了');
+    assert.equal(await page.run(`${starButton}.title`), '取消星标');
+    assert.equal(await page.run(text('[data-view="star"] .nav-item-count')), '1');
+    assert.deepEqual(Object.keys((await library()).stars), [id('晚风')], '服务记下了');
+    await page.click('[data-view="star"]');
+    assert.deepEqual(await page.run(titles), ['晚风']);
+    await page.run(`${starButton}.click()`);
+    await page.waitFor(`${text('#list .empty-state-title')} === '还没有星标的歌'`, '星标里空了');
+    assert.deepEqual((await library()).stars, {});
+    await page.click('[data-view="all"]');
+  });
+
+  test('新建情绪：没有情绪时有说明；点 + 出输入框，按 Esc 放弃不会建，回车才建好', async () => {
+    assert.match(await page.run(text('.app-sidebar-hint')), /新建一个情绪/);
+    await page.click('[data-act="new-mood"]');
+    await page.type('.nav-item-input input', '紧张');
+    await page.key('Escape');
+    assert.equal(await page.run(`!!document.querySelector('.nav-item-input')`), false, '输入框收起');
+    assert.equal(await page.run(`document.querySelectorAll('${MOOD}').length`), 0, '按 Esc 不会建');
+    await page.click('[data-act="new-mood"]');
+    await page.type('.nav-item-input input', '治愈');
+    await page.key('Enter');
+    await page.waitFor(`${text(`${MOOD} .nav-item-label`)} === '治愈'`, '情绪建好了');
+    assert.equal(await page.run(text(`${MOOD} .nav-item-count`)), '0');
+    assert.deepEqual((await library()).moods.map((m) => m.name), ['治愈'], '服务记下了');
+  });
+
+  test('右键菜单把歌放进情绪：标签出现、数目跟着变；把歌拖到情绪上也行', async () => {
+    await rightClick(page, `${rowOf(id('晚风'))} .list-item-text`);
+    await page.waitFor(`document.querySelector('.menu.is-context')`, '右键菜单');
+    assert.equal(await page.run(menuChecked('治愈')), 'false');
+    await page.run(menuPick('治愈'));
+    await page.waitFor(`${text(`${rowOf(id('晚风'))} .mood-tag`)} === '治愈'`, '这首出了标签');
+    assert.equal(await page.run(`!!document.querySelector('.menu.is-context')`), false, '选完菜单收起');
+    assert.equal(await page.run(text(`${MOOD} .nav-item-count`)), '1');
+    await page.run(dragTo(rowOf(id('Neon Drift')), MOOD));
+    await page.waitFor(`${text(`${MOOD} .nav-item-count`)} === '2'`, '拖上去也放进了');
+    assert.equal(await page.run(`!!document.querySelector('.is-drop-target')`), false, '放下后情绪不再亮着');
+    const { songs } = await library();
+    assert.deepEqual(songs.filter((s) => s.moods.length).map((s) => s.id).sort(), [id('Neon Drift'), id('晚风')].sort(), '服务记下了');
+  });
+
+  test('点情绪只看放进去的歌；双击改名，标题和标签跟着改', async () => {
+    await page.click(MOOD);
+    assert.equal(await page.run(text('h1')), '治愈');
+    assert.deepEqual(await page.run(titles), ['晚风', 'Neon Drift']);
+    await page.run(`document.querySelector('${MOOD}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    assert.equal(await page.run(`document.querySelector('.nav-item-input input').value`), '治愈', '输入框里是原来的名字');
+    await page.type('.nav-item-input input', '安静');
+    await page.key('Enter');
+    await page.waitFor(`${text('h1')} === '安静'`, '标题跟着改名');
+    assert.equal(await page.run(text(`${MOOD} .nav-item-label`)), '安静');
+    assert.equal(await page.run(text(`${rowOf(id('晚风'))} .mood-tag`)), '安静');
+  });
+
+  test('重名不让建：说一句原因，输入框留着；按 Esc 放弃', async () => {
+    await page.click('[data-act="new-mood"]');
+    await page.type('.nav-item-input input', '安静');
+    await page.key('Enter');
+    await page.waitFor(toastSays('已经有叫「安静」的情绪了'), '说明重名');
+    assert.equal(await page.run(`!!document.querySelector('.nav-item-input')`), true, '输入框还在');
+    await page.key('Escape');
+    assert.equal(await page.run(`document.querySelectorAll('${MOOD}').length`), 1);
+  });
+
+  test('右键菜单把歌拿出情绪：正看着的这个情绪里就不再列它', async () => {
+    await rightClick(page, `${rowOf(id('晚风'))} .list-item-text`);
+    await page.waitFor(`document.querySelector('.menu.is-context')`, '右键菜单');
+    assert.equal(await page.run(menuChecked('安静')), 'true', '在这个情绪里的打着勾');
+    await page.run(menuPick('安静'));
+    await page.waitFor(`${titles}.length === 1`, '拿出来了');
+    assert.deepEqual(await page.run(titles), ['Neon Drift']);
+    assert.equal(await page.run(text(`${MOOD} .nav-item-count`)), '1');
+  });
+
+  test('删除情绪：先问一句；歌不会被删，回到全部歌曲', async () => {
+    await rightClick(page, MOOD);
+    await page.waitFor(`document.querySelector('.menu.is-context')`, '情绪的右键菜单');
+    await page.run(menuPick('删除情绪…'));
+    await page.waitFor(`document.querySelector('.dialog')`, '确认框');
+    assert.equal(await page.run(text('.dialog-title')), '删除情绪「安静」？');
+    assert.match(await page.run(text('.dialog-detail')), /1 首歌不会被删/);
+    await page.click('.dialog [data-answer="yes"]');
+    await page.waitFor(`!document.querySelector('${MOOD}')`, '情绪没了');
+    assert.equal(await page.run(text('h1')), '全部歌曲');
+    assert.equal((await page.run(titles)).length, 4, '歌都还在');
+    const lib = await library();
+    assert.deepEqual(lib.moods, []);
+    assert.equal(lib.songs.length, 4);
+    assert.ok(lib.songs.every((s) => !s.moods.length), '歌不再归在删掉的情绪里');
+  });
+
+  test('页面上没有没接住的脚本错误', () => {
+    assert.deepEqual(page.errors, []);
+  });
+});

@@ -41,13 +41,32 @@ async function freePort() {
   return port;
 }
 
-/** 假曲库：每首一个文件夹，里面一个占位音频和「歌曲详情.json」。song：{ title, artist, dur, added: '2026-12-08T10:00:00' } */
+/** 一段没声音的 WAV（8000Hz、8 位、单声道），浏览器能真的放起来；最长 8 秒，免得假曲库太大。 */
+function silentWav(seconds) {
+  const rate = 8000, n = Math.round(rate * Math.min(seconds, 8)), b = Buffer.alloc(44 + n, 128);
+  b.write('RIFF', 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write('WAVEfmt ', 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);                                          // 不压缩
+  b.writeUInt16LE(1, 22);                                          // 单声道
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write('data', 36);
+  b.writeUInt32LE(n, 40);
+  return b;
+}
+
+/** 假曲库：每首一个文件夹，里面一段没声音的音频和「歌曲详情.json」；编号是文件夹名「001 歌名」。
+    song：{ title, artist, dur（秒，要真的放到头就别超过 8）, added: '2026-12-08T10:00:00' } */
 function makeLibrary(dir, songs) {
   songs.forEach((s, i) => {
     const folder = join(dir, `${String(i + 1).padStart(3, '0')} ${s.title}`);
     mkdirSync(folder);
-    writeFileSync(join(folder, 'a.m4a'), Buffer.alloc(1024));
-    const info = { 歌名: s.title, 歌手: s.artist ?? '', 音频文件: 'a.m4a', 音频时长秒数: s.dur ?? 180, 识别时间: s.added ?? '2026-01-01T00:00:00' };
+    writeFileSync(join(folder, 'a.wav'), silentWav(s.dur ?? 180));
+    const info = { 歌名: s.title, 歌手: s.artist ?? '', 音频文件: 'a.wav', 音频时长秒数: s.dur ?? 180, 识别时间: s.added ?? '2026-01-01T00:00:00' };
     writeFileSync(join(folder, '歌曲详情.json'), JSON.stringify(info));
   });
 }
@@ -107,7 +126,7 @@ export async function startServer(songs) {
   }
 }
 
-/** 开一个无头 Chrome，返回一个页面：goto、run（在页面里算一个表达式）、waitFor、click、type、key、screenshot、failRequests、close。
+/** 开一个无头 Chrome，返回一个页面：goto、run（在页面里算一个表达式）、waitFor、click、type、key、mouse、clickAt、screenshot、failRequests、close。
     errors 里攒着页面上没接住的脚本错误，测试结束时应该是空的。开不起来时 Chrome 已经关掉、临时资料夹已经清掉。 */
 export async function openPage({ width = 1440, height = 900 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'hisound-chrome-'));
@@ -124,6 +143,7 @@ export async function openPage({ width = 1440, height = 900 } = {}) {
 
 const spawnChrome = (profile, width, height) => spawn(chromePath, [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+  '--mute-audio', '--autoplay-policy=no-user-gesture-required',   // 悬停试听要能放（真人用时浏览器要先点一下页面），但不出声
   '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--font-render-hinting=none', `--window-size=${width},${height}`, 'about:blank',
 ], { stdio: 'ignore' });
 
@@ -199,12 +219,26 @@ async function connect(chrome, profile, width, height) {
     /** 按一个键，和人按键一样（keydown、keyup 都发）。只用来按单个键：带 ⌘ 的组合键 Mac 上的 Chrome 可能自己拦下，
         测页面对组合键的反应用 shortcut()。 */
     async key(key) {
-      const { code, vk } = { Escape: { code: 'Escape', vk: 27 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 },
-        ArrowRight: { code: 'ArrowRight', vk: 39 }, '/': { code: 'Slash', vk: 191 } }[key];
+      const { code, vk } = /^\d$/.test(key) ? { code: `Digit${key}`, vk: 48 + +key } : { Escape: { code: 'Escape', vk: 27 },
+        ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, '/': { code: 'Slash', vk: 191 },
+        Enter: { code: 'Enter', vk: 13 }, Backspace: { code: 'Backspace', vk: 8 }, ' ': { code: 'Space', vk: 32 } }[key];
       const base = { key, code, windowsVirtualKeyCode: vk };
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(key.length === 1 ? { text: key } : {}) });
+      const text = key.length === 1 ? key : { Enter: '\r' }[key];
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(text ? { text } : {}) });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
     },
+    /** 鼠标：type 是 mouseMoved、mousePressed、mouseReleased；button 是 left、right；和人用鼠标一样，悬停、右键菜单都会触发。 */
+    mouse: (type, x, y, { button = 'none', clickCount = 0, modifiers = 0 } = {}) =>
+      send('Input.dispatchMouseEvent', { type, x, y, button, clickCount, modifiers }),
+    /** 在 (x, y) 点一下（左键或右键）。 */
+    async clickAt(x, y, button = 'left', modifiers = 0) {
+      await page.mouse('mouseMoved', x, y);
+      await page.mouse('mousePressed', x, y, { button, clickCount: 1, modifiers });
+      await page.mouse('mouseReleased', x, y, { button, clickCount: 1, modifiers });
+    },
+    /** 一个元素中心的坐标。 */
+    center: (selector) => page.run(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; })()`),
     /** 在页面里发一个组合键（比如 ⌘F：shortcut('f', { metaKey: true })），只测页面自己的反应。 */
     shortcut: (key, mods) => page.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',
       { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(mods)} }))`),
