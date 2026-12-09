@@ -22,9 +22,10 @@ export function matches(song, query) {
   return !q || `${song.title}\n${song.artist}`.toLocaleLowerCase().includes(q);
 }
 
-/** 这首在不在这个视图里。view：{ type: 'all' | 'star' | 'recent' | 'mood', id（情绪编号） }；stars：{编号: 时间}。 */
+/** 这首在不在这个视图里。view：{ type: 'all' | 'star' | 'recent' | 'mood' | 'category', id（情绪编号、音效的分类） }；stars：{编号: 时间}。 */
 export function inView(song, view, stars = {}, now = new Date()) {
   if (view.type === 'star') return song.id in stars;
+  if (view.type === 'category') return song.category === view.id;
   if (view.type === 'recent') return isRecent(song, now);
   if (view.type === 'mood') return (song.moods || []).includes(view.id);
   return true;
@@ -67,4 +68,27 @@ export function durationLabel(sec) {
   const s = Math.max(0, Math.floor(sec));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = pad(s % 60);
   return h ? `${h}:${pad(m)}:${r}` : `${m}:${r}`;
+}
+
+/* ---------- 音效（规格-04）：一个音效当成「一首」交给同一套筛选、排序、序号，名字当歌名、分类当歌手 ---------- */
+export const UNSORTED = '未分类';
+
+/** 服务给的一个音效 → 列表用的一项。 */
+export const effectItem = (fx) => ({ ...fx, title: fx.name, artist: fx.category, hasCover: false, moods: [] });
+
+/** 音效页排序菜单上的名字（排法和歌一样）。 */
+export const SFX_SORT_NAMES = { date: '最近放进来', title: '名字', artist: '分类', dur: '时长' };
+
+/** 分类和各有几个：按名字排，「未分类」放最后。 */
+export function categoryCounts(effects) {
+  const n = new Map();
+  effects.forEach((fx) => n.set(fx.category, (n.get(fx.category) || 0) + 1));
+  return [...n].map(([name, count]) => ({ name, count }))
+    .sort((a, b) => (a.name === UNSORTED) - (b.name === UNSORTED) || collator.compare(a.name, b.name));
+}
+
+/** 音效的时长：一分钟以内到 0.1 秒（0.8 秒、12.4 秒），再长照歌的写法（1:05）。 */
+export function sfxDurationLabel(sec) {
+  const tenths = Math.round(Math.max(0, sec) * 10) / 10;
+  return tenths < 60 ? `${tenths.toFixed(1)} 秒` : durationLabel(Math.max(60, sec));   // 59.96 秒进成 60.0，写「1:00」不写「0:59」
 }

@@ -1,11 +1,11 @@
-/* 一首一行的 HTML（DESIGN.md 的 list-item 零件）。从左到右：序号、封面、歌名歌手、情绪、波形、小标记、时长、四个按钮
+/* 一首一行的 HTML（DESIGN.md 的 list-item 零件；音效也用它，见 sfxRowHtml）。从左到右：序号、封面、歌名歌手、情绪、波形、小标记、时长、四个按钮
    （星标、在访达中显示、加入比较区、永久删除）。入库日期不显示（维护者 12-09 定）。
    小标记两个都画上，哪个露出来由样式按对应按钮亮没亮、按钮收没收起决定，所以点星标、放进比较区时不用另外改它。 */
 import { esc } from './dom.js';
 import { icon } from './icons.js';
 import { thumbUrl } from './api.js';
 import { waveHtml } from './waveform.js';
-import { durationLabel } from './library.js';
+import { durationLabel, sfxDurationLabel } from './library.js';
 
 export const NO_COVER = icon('music');
 
@@ -17,6 +17,21 @@ const mark = (act, ic) => `<span class="list-item-mark" data-mark="${act}">${ico
 const MARKS = mark('star', 'star') + mark('cmp', 'compare');
 const button = (act, label, ic, cls = '') => `<button class="icon-button${cls}" data-act="${act}" title="${label}" aria-label="${label}">${icon(ic)}</button>`;
 
+/** 一行的 HTML。cover：封面那一格里的东西；second：第二行字；tags：情绪标签（null 就不留这一格）；actions：右边的按钮；duration：时长的字。 */
+function itemHtml(item, { cover, second, tags = null, tagsTitle = '', actions, duration, cls = '' }) {
+  return `<div class="list-item${cls}" data-id="${esc(item.id)}" data-dur="${item.dur}" draggable="true">
+    <span class="list-item-index"></span>
+    <span class="cover">${cover}<span class="cover-eq"><i></i><i></i><i></i></span>
+      <button class="cover-play" data-act="play" aria-label="试听">${icon('play')}</button></span>
+    <div class="list-item-text"><div class="list-item-title">${esc(item.title)}</div><div class="list-item-artist">${esc(second)}</div></div>
+    ${tags === null ? '' : `<div class="list-item-tags"${tagsTitle}>${tags}</div>`}
+    ${waveHtml(item.id)}
+    <span class="list-item-marks" aria-hidden="true">${MARKS}</span>
+    <span class="list-item-duration">${duration}</span>
+    <span class="list-item-progress" title="点一下跳到这里"></span>
+    <div class="list-item-actions">${actions}</div></div>`;
+}
+
 /** 一首一行里不常变的部分（封面、歌名歌手、情绪、波形……）；moodOf(编号) → 情绪。
     序号、星标和比较亮不亮、选中没有这几样常变，由 paintRow 改在行上：重排时行可以直接挪过去，不用重画，封面、波形不闪。 */
 export function rowHtml(song, moodOf) {
@@ -24,19 +39,15 @@ export function rowHtml(song, moodOf) {
   const moods = (song.moods || []).map(moodOf).filter(Boolean);
   const tags = moods.map((m) => `<span class="mood-tag mood-tag-${m.color}">${esc(m.name)}</span>`).join('');
   const tagsTitle = moods.length ? ` title="${esc(moods.map((m) => m.name).join('、'))}"` : '';
-  return `<div class="list-item" data-id="${esc(song.id)}" data-dur="${song.dur}" draggable="true">
-    <span class="list-item-index"></span>
-    <span class="cover">${cover}<span class="cover-eq"><i></i><i></i><i></i></span>
-      <button class="cover-play" data-act="play" aria-label="试听">${icon('play')}</button></span>
-    <div class="list-item-text"><div class="list-item-title">${esc(song.title)}</div><div class="list-item-artist">${esc(song.artist || '未知歌手')}</div></div>
-    <div class="list-item-tags"${tagsTitle}>${tags}</div>
-    ${waveHtml(song.id)}
-    <span class="list-item-marks" aria-hidden="true">${MARKS}</span>
-    <span class="list-item-duration">${durationLabel(song.dur)}</span>
-    <span class="list-item-progress" title="点一下跳到这里"></span>
-    <div class="list-item-actions">${button('star', buttonLabel('star', false), 'star')}
-      ${button('finder', '在访达中显示', 'finder')}${button('cmp', buttonLabel('cmp', false), 'compare')}
-      ${button('delete', '永久删除', 'trash', ' is-danger')}</div></div>`;
+  const actions = `${button('star', buttonLabel('star', false), 'star')}${button('finder', '在访达中显示', 'finder')}`
+    + `${button('cmp', buttonLabel('cmp', false), 'compare')}${button('delete', '永久删除', 'trash', ' is-danger')}`;
+  return itemHtml(song, { cover, second: song.artist || '未知歌手', tags, tagsTitle, actions, duration: durationLabel(song.dur) });
+}
+
+/** 一个音效一行（规格-04）：封面那一格是音效图标，第二行是分类，时长到 0.1 秒；按钮只有星标、在访达中显示。 */
+export function sfxRowHtml(fx) {
+  const actions = `${button('star', buttonLabel('star', false), 'star')}${button('finder', '在访达中显示', 'finder')}`;
+  return itemHtml(fx, { cover: icon('sfx'), second: fx.category, actions, duration: sfxDurationLabel(fx.dur), cls: ' is-sfx' });
 }
 
 /** 星标、比较按钮亮不亮（连带说明文字）。 */

@@ -1,22 +1,22 @@
 /* 新页面的入口：搭骨架、读曲库，管着页面的状态（看哪一类、搜什么、怎么排、谁在放），把它交给左边栏、顶栏、列表、比较区去画；
-   页面上的动作（星标、情绪、比较、删除、改详情、添加音乐）在这里接到服务上。规格-01、规格-02、规格-03。 */
+   页面上的动作（星标、情绪、比较、删除、改详情、添加音乐）在这里接到服务上。音效页自己的状态在 sfx-page.js。规格-01～04。 */
 import { $, $$ } from './dom.js';
 import { deleteSongs, loadLibrary, moodAction, OFFLINE, reveal, setStars, whenOffline } from './api.js';
 import { getPref, setPref } from './prefs.js';
-import { counts, indexDigits, RECENT_DAYS, SORTS, visibleSongs } from './library.js';
+import { counts, durationLabel, indexDigits, RECENT_DAYS, SORTS, sfxDurationLabel, visibleSongs } from './library.js';
 import * as player from './player.js';
 import { mountList } from './list.js';
 import { mountCompare } from './compare.js';
 import { MODES, mountSidebar } from './sidebar.js';
 import { mountTopbar } from './topbar.js';
-import { mountToast, toast } from './toast.js';
+import { mountToast, moveToast, toast } from './toast.js';
 import { mountTimeTip } from './timetip.js';
 import { openMenu } from './menu.js';
 import { confirmDialog } from './dialog.js';
 import { openDetails } from './details.js';
 import { openImport } from './import-dialog.js';
 import { mountImportDrop } from './import-drop.js';
-import { emptyHtml } from './rows.js';
+import { mountSfx } from './sfx-page.js';
 
 const pref = (name, ok, fallback) => (ok(getPref(name)) ? getPref(name) : fallback);
 const S = {
@@ -28,7 +28,7 @@ const S = {
   hover: getPref('hover', true) !== false,
   volume: pref('volume', (v) => typeof v === 'number' && v >= 0 && v <= 1, 0.7),
   shown: [],                                                      // 当前列表里显示的歌（带序号）
-  owner: null,                                                    // 谁在放：list 列表（悬停、点波形）或 cmp 比较区
+  owner: null,                                                    // 谁在放：list 列表（悬停、点波形）、cmp 比较区或 sfx 音效页
 };
 const moodOf = (id) => S.moods.find((m) => m.id === id);
 const songCount = (n) => (n > 1 ? `${n} 首歌` : '');
@@ -36,9 +36,9 @@ const songCount = (n) => (n > 1 ? `${n} 首歌` : '');
 $('#app').innerHTML = `<aside class="app-sidebar"></aside>
   <section class="app-main"><header class="app-topbar"></header>
     <div class="song-list" id="list" data-for="music" role="tabpanel" aria-label="音乐"></div>
-    <div class="app-panel" id="sfx" data-for="sfx" role="tabpanel" aria-label="音效"></div>
-    <footer class="compare-dock" id="dock" data-for="music" aria-label="比较区"></footer></section>`;
-$('#sfx').innerHTML = emptyHtml('音效库还没做', '以后给视频配的音效会放在这里，和音乐分开管理。');
+    <div class="song-list" id="sfx" data-for="sfx" role="tabpanel" aria-label="音效"></div>
+    <footer class="compare-dock" id="dock" data-for="music" aria-label="比较区"></footer>
+    <footer class="app-foot" id="sfx-foot" data-for="sfx"></footer></section>`;
 document.body.classList.toggle('no-hover-play', !S.hover);
 
 /* ---------- 各块 ---------- */
@@ -68,22 +68,42 @@ const compare = mountCompare($('#dock'), {
   },
   folded: (folded) => setPref('compareFolded', folded),
 }, { ids: pref('compare', Array.isArray, []), folded: getPref('compareFolded', false) === true });
+const sfx = mountSfx($('#sfx'), {
+  hoverOn: () => S.hover,
+  stars: () => S.stars,
+  star: (ids, on) => star(ids, on, 'sfx'),
+  reveal: (ids) => revealSongs(ids),
+  play: (id, t) => {
+    S.owner = 'sfx';
+    player.play(id, t);
+  },
+  stop: () => player.stop(),
+  leave: () => { if (S.owner === 'sfx') player.stop(); },
+  changed: () => paintFrame(),
+});
 mountToast($('#dock'));
-mountTimeTip((el) => S.byId.get(el.dataset.id || el.closest('.list-item')?.dataset.id)?.dur || 0);
+const itemId = (el) => el.dataset.id || el.closest('.list-item')?.dataset.id;
+mountTimeTip((el) => (S.byId.get(itemId(el)) || sfx.effect(itemId(el)))?.dur || 0,
+  (el) => (el.closest('.list-item.is-sfx') ? sfxDurationLabel : durationLabel));
 
 const sidebar = mountSidebar($('.app-sidebar'), {
   mode(mode) {
+    if (mode === S.mode) return;
     S.mode = mode;
     setPref('mode', mode);
-    if (mode !== 'music') player.stop();
+    player.stop();                                           // 切到另一边，正在试听的停下
+    moveToast($(mode === 'sfx' ? '#sfx-foot' : '#dock'));
     paintFrame();
+    if (mode === 'sfx') sfx.load();                          // 每次切过来都重读一遍，新放进音效库的马上出现
   },
   query(q) {
+    if (S.mode === 'sfx') return sfx.setQuery(q);
     S.query = q;
     paintList();
     $('#list').scrollTop = 0;
   },
   view(view) {
+    if (S.mode === 'sfx') return sfx.setView(view);
     S.view = view;
     paintList();
     $('#list').scrollTop = 0;
@@ -102,6 +122,7 @@ const sidebar = mountSidebar($('.app-sidebar'), {
 const topbar = mountTopbar($('.app-topbar'), [$('#list'), $('#sfx')], {
   add: () => importing(),
   sort(key) {
+    if (S.mode === 'sfx') return sfx.setSort(key);
     S.sort = key;
     setPref('sort', key);
     paintList();
@@ -123,6 +144,7 @@ player.setVolume(S.volume);
 player.onChange((st) => {
   if (!st.id) S.owner = null;
   list.paintPlayback(S.owner === 'list' ? st : { id: null });
+  sfx.paintPlayback(S.owner === 'sfx' ? st : { id: null });
   compare.paint(st, S.owner === 'cmp');
 });
 player.onError((message) => toast(message, { error: true }));
@@ -145,12 +167,12 @@ function emptyText() {
 /** 列表以外的部分：显示哪一块、左边栏、顶栏。 */
 function paintFrame() {
   $$('[data-for]').forEach((part) => { part.hidden = part.dataset.for !== S.mode; });
-  const ready = S.status === 'ready';
+  const ready = S.status === 'ready', fx = sfx.looks();
   sidebar.paint({ mode: S.mode, view: S.view, counts: counts(S.songs, S.stars, S.now), moods: S.moods, moodColor: S.moodColor, ready,
-    total: S.songs.length, hours: S.hours });
-  const look = { sort: S.sort, hover: S.hover, volume: S.volume };
-  if (S.mode === 'sfx') topbar.paint({ title: '全部音效', ...look });
-  else topbar.paint({ title: viewTitle(), count: ready ? `${S.shown.length} 首` : '', ...look });
+    total: S.songs.length, hours: S.hours, sfx: fx.sidebar, query: S.mode === 'sfx' ? sfx.query : S.query });
+  const look = { hover: S.hover, volume: S.volume, mode: S.mode };
+  if (S.mode === 'sfx') topbar.paint({ ...fx.topbar, ...look });
+  else topbar.paint({ title: viewTitle(), count: ready ? `${S.shown.length} 首` : '', sort: S.sort, ...look });
 }
 
 /** 列表（顺带刷新列表以外的部分，首数跟着变）。opts.moved：刚改了星标的歌，给了就让各首滑到新位置。 */
@@ -192,14 +214,16 @@ async function load({ quiet = false } = {}) {
 }
 
 /* ---------- 动作 ---------- */
-async function star(ids, on) {
+/** where：music 音乐列表、sfx 音效页（星标表两边共用）。 */
+async function star(ids, on, where = 'music') {
   try {
     S.stars = await setStars(ids, on);
   } catch (e) {
     return toast(e.message, { error: true });
   }
-  paintList({ moved: ids });                                 // 加了星标的排在最前面，换了歌的格子像翻牌一样滚过去（工单-014、015）
-  list.popButtons(ids, 'star');
+  const page = where === 'sfx' ? sfx : { paint: paintList, popButtons: list.popButtons };
+  page.paint({ moved: ids });                                // 加了星标的排在最前面，换了位置的格子像翻牌一样滚过去（工单-014、015）
+  page.popButtons(ids, 'star');
 }
 
 function revealSongs(ids) {
@@ -304,16 +328,16 @@ function songMenu(ids, x, y) {
 }
 
 /* ---------- 键盘 ---------- */
-// 在音乐里：⌘F 或 / 跳到搜索框；Esc 先清空搜索、再取消选中；1～6 切比较区；空格放、停比较区；⌫ 永久删除选中的
+// 两边都有：⌘F 或 / 跳到搜索框；Esc 先清空搜索、再取消选中。只在音乐里：1～6 切比较区；空格放、停比较区；⌫ 永久删除选中的
 document.addEventListener('keydown', (e) => {
-  if (S.mode !== 'music') return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if ((e.metaKey && e.key === 'f') || (e.key === '/' && !typing)) {
     e.preventDefault();
     return sidebar.focusSearch();
   }
-  if (e.key === 'Escape') return S.query ? sidebar.clearSearch() : list.clearSelection();
-  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  const music = S.mode === 'music';
+  if (e.key === 'Escape') return (music ? S.query : sfx.query) ? sidebar.clearSearch() : (music ? list : sfx).clearSelection();
+  if (!music || typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^[1-6]$/.test(e.key)) return compare.switchTo(+e.key - 1);
   if (e.key === ' ' && !e.target.closest('button, a, [role="button"]') && compare.toggle()) return e.preventDefault();
   if ((e.key === 'Backspace' || e.key === 'Delete') && list.selected().length) {
@@ -325,7 +349,10 @@ document.addEventListener('keydown', (e) => {
 // 页面开着时服务关了：列表留着，上面说一句，点「重试」重新读曲库
 whenOffline(() => {
   if (S.status === 'ready') list.warnAbove(OFFLINE);
+  sfx.warnAbove(OFFLINE);
 });
 
+if (S.mode === 'sfx') moveToast($('#sfx-foot'));
 paintFrame();
 load();
+if (S.mode === 'sfx') sfx.load();
