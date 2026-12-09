@@ -49,7 +49,7 @@ def scan():
     songs = {}
     for d in sorted(LIB.iterdir()):
         info = d / '歌曲详情.json'
-        if not d.is_dir() or not info.is_file():
+        if d.name.startswith('.') or not d.is_dir() or not info.is_file():   # 隐藏文件夹不算歌（比如删到一半剩下的「.删除中-…」）
             continue
         try:
             j = json.loads(info.read_text(encoding='utf-8'))
@@ -110,8 +110,9 @@ def cover_of(song):
 
 
 def warm_covers():
-    """服务启动后在后台把每首歌的封面先分好，用户翻到时不用等（没设封面池就什么也不做）。"""
-    POOL.warm(list(songs_cached()))
+    """服务启动后在后台把每首歌的封面先分好，用户翻到时不用等（没设封面池就什么也不做）。
+    每分一首前再看一眼它还在不在曲库里：分的途中被删掉的歌，不该再占一张图。"""
+    POOL.warm(i for i in list(songs_cached()) if i in songs_cached())
 
 
 def load_state():
@@ -134,34 +135,59 @@ def cache_key(song, src):
     return hashlib.sha1(f"{song['id']}|{src.stat().st_mtime_ns}".encode()).hexdigest()[:20]
 
 
+def cache_files(song):
+    """这首歌在 hiSound 缓存里的文件：波形，以及自带封面和封面池那张各自的缩略图（开封面池前后的都算）。不现分封面。"""
+    files = []
+    for src, folder, suffix in ((song['_audio'], PEAKS, '.json'), (song['_cover'], CACHE, '.jpg'),
+                                (POOL.cover_for(song['id'], assign=False), CACHE, '.jpg')):
+        try:
+            if src:
+                files.append(folder / f'{cache_key(song, src)}{suffix}')
+        except OSError:
+            pass                                                  # 源文件已经不在了，算不出缓存名
+    return files
+
+
+def set_stars(ids, on):
+    with _state_lock:
+        st = load_state()
+        for i in ids:
+            if on:
+                st['stars'][i] = datetime.now().timestamp()
+            else:
+                st['stars'].pop(i, None)
+        save_state(st)
+    return st['stars']
+
+
 def delete_songs(ids, known):
     """真删除这些歌（工单-004）：删掉曲库里的整个文件夹，再清掉 hiSound 自己的记录——星标、缩略图和波形缓存、
-    封面池的分配（那张图放回池里）。每删一首在删除记录里记一行。返回 (删掉的, {没删掉的: 原因})。"""
-    done, failed = [], {}
+    封面池的分配（那张图放回池里）。每删一首在删除记录里记一行。
+    返回 (已经不在曲库里的, {编号: 没删的原因，或删掉了但有文件没删干净的说明})。善后出错只记进服务日志，不算没删成。"""
+    done, notes = [], {}
     for i in ids:
         song = known[i]
-        try:                                                      # 先记下缓存在哪：文件删了就算不出来了
-            cover = cover_of(song)
-            stale = [PEAKS / f'{cache_key(song, song["_audio"])}.json'] + ([CACHE / f'{cache_key(song, cover)}.jpg'] if cover else [])
-        except OSError:
-            stale = []
+        stale = cache_files(song)                                 # 先算好缓存在哪：文件删了就算不出来了
         try:
-            remove_entry(LIB, LIB / i)
-        except (DeleteRefused, OSError) as e:
-            failed[i] = str(e)
+            leftover = remove_entry(LIB, LIB / i)
+        except DeleteRefused as e:
+            notes[i] = f"没删「{song['title']}」：{e}"
             continue
-        record(DELETED_LOG, '音乐', f"{song['title']} - {song['artist'] or '未知歌手'}", i)
-        for f in stale:
-            f.unlink(missing_ok=True)
-        POOL.release(i)
         done.append(i)
+        if leftover:
+            notes[i] = f"「{song['title']}」已经从曲库里删掉，但{leftover}"
+        for step in (lambda: record(DELETED_LOG, '音乐', f"{song['title']} - {song['artist'] or '未知歌手'}", i),
+                     lambda: [f.unlink(missing_ok=True) for f in stale], lambda: POOL.release(i)):
+            try:
+                step()
+            except Exception:
+                traceback.print_exc()
     if done:
-        with _state_lock:
-            st = load_state()
-            for i in done:
-                st['stars'].pop(i, None)
-            save_state(st)
-    return done, failed
+        try:
+            set_stars(done, False)
+        except Exception:
+            traceback.print_exc()
+    return done, notes
 
 
 def thumb_for(song):
@@ -388,20 +414,11 @@ class Handler(BaseHTTPRequestHandler):
         if not ids:
             return self._json(404, {'ok': False, 'error': '曲库里没有这首歌'})
         if path == '/api/star':
-            with _state_lock:
-                st = load_state()
-                for i in ids:
-                    if body.get('on'):
-                        st['stars'][i] = datetime.now().timestamp()
-                    else:
-                        st['stars'].pop(i, None)
-                save_state(st)
-            return self._json(200, {'ok': True, 'stars': st['stars']})
+            return self._json(200, {'ok': True, 'stars': set_stars(ids, bool(body.get('on')))})
         if path == '/api/delete':
-            done, failed = delete_songs(ids, known)
-            reason = '；'.join(failed.values())
-            return self._json(200 if done else 500, {'ok': not failed, 'deleted': done, 'failed': failed, 'error': reason,
-                                                    'stars': load_state()['stars']})
+            done, notes = delete_songs(ids, known)
+            # deleted：已经不在曲库里的；notes：没删的原因，或者删掉了但有文件没删干净的说明。一首都没删成回 409
+            return self._json(200 if done else 409, {'ok': not notes, 'deleted': done, 'notes': notes, 'error': '；'.join(notes.values())})
         # 在访达里显示：只把已核对过的曲库内路径交给 open -R（不经过 shell）；多首会一起选中，方便整批拖走
         r = subprocess.run(['/usr/bin/open', '-R'] + [str(known[i]['_audio']) for i in ids[:50]], capture_output=True, timeout=15)
         return self._json(200 if r.returncode == 0 else 500, {'ok': r.returncode == 0})

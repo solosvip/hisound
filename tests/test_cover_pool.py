@@ -161,6 +161,14 @@ class CoverPoolTest(unittest.TestCase):
         self.assertEqual(len(set(got)), 1)
         self.assertEqual(len(self.copies()), 1)
 
+    def test_look_only_does_not_assign(self):
+        self.add('a.png', 0)
+        p = self.pool()
+        self.assertIsNone(p.cover_for('甲', assign=False))
+        self.assertFalse(self.store.exists(), '只看不分')
+        jia = p.cover_for('甲')
+        self.assertEqual(self.pool(1).cover_for('甲', assign=False), jia)
+
     def test_release_puts_the_picture_back_for_new_songs(self):
         self.add('a.png', 0)
         self.add('b.png', 1)

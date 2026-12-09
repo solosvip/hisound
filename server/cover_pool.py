@@ -1,7 +1,8 @@
 """封面池（工单-003）：hiSound 里每首歌显示的封面，从使用者指定的一个图片文件夹里随机分一张，分了就不再变。
 
 对外四个入口，都以 CoverPool(图片文件夹, 存放处) 开头：
-  cover_for(歌的编号)  这首歌显示的图（存放处里副本的路径）；第一次问时现分一张。给不出就是 None，由调用方退回歌曲自带的封面
+  cover_for(歌的编号)  这首歌显示的图（存放处里副本的路径）；第一次问时现分一张。给不出就是 None，由调用方退回歌曲自带的封面。
+                       加 assign=False 只看分好的那张、不现分（删歌时找缓存用）
   can_cover(歌的编号)  给不给得出图（不现分）：列表接口用它告诉界面这首有没有封面
   warm(歌的编号们)     先把这些歌都分好（服务启动后在后台跑）
   release(歌的编号)    这首歌被删了：分给它的图放回池里，留给新歌；没有别的歌用这张时，副本也删掉
@@ -81,11 +82,11 @@ class CoverPool:
         self._listing: tuple[float, dict[str, Path]] | None = None
         self._bad: set[str] = set()                               # 这次运行里打不开的图
 
-    def cover_for(self, song_id: str) -> Path | None:
+    def cover_for(self, song_id: str, assign: bool = True) -> Path | None:
         if not self.folder:
             return None
         ready = self._ready(song_id)
-        if ready:
+        if ready or not assign:
             return ready                                          # 分好的直接给，不和正在分新图的排队
         with self._lock:
             records = self._load()

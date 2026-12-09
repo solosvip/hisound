@@ -457,11 +457,11 @@ $('#dDrag').addEventListener('dragstart',e=>{const s=S.by.get(S.sel);e.dataTrans
 let delId=null;
 function askDelete(id){const s=S.by.get(id);if(!s)return;stopAudition();delId=id;
   $('#delImg').src=s.hasCover?'/thumb/'+enc(id):'';$('#delT').textContent=s.title;$('#delA').textContent=s.artist||'未知歌手';openModal('#delScrim');setTimeout(()=>$('#delNo').focus(),30)}
-$('#delYes').onclick=async()=>{const id=delId,s=S.by.get(id);closeModals();if(!s)return;
-  const r=await post('/api/delete',{ids:[id]}).catch(()=>({}));if(!r.ok)return toast(`没删成「${s.title}」：${r.error||'服务没有回应'}`,'','trash');
+$('#delYes').onclick=async()=>{const id=delId,s=S.by.get(id);closeModals();delId=null;if(!s)return;
+  const r=await post('/api/delete',{ids:[id]}).catch(()=>({}));if(!(r.deleted||[]).includes(id))return toast(r.error||'没删成：服务没有回应','bad','info');
   const el=S.cards.get(id);if(S.sel===id)closeDrawer();el.classList.add('out');
   setTimeout(()=>{S.songs=S.songs.filter(x=>x.id!==id);S.by.delete(id);S.cards.delete(id);delete S.stars[id];el.remove();layout(true);stats();
-    toast(`已永久删除「${s.title}」`,'','trash')},230)};
+    if(r.ok)toast(`已永久删除「${s.title}」`,'','trash');else toast(r.error,'bad','info')},230)};
 
 /* ---------- 弹窗 ---------- */
 function openModal(sel){stopAudition();$(sel).classList.add('show')}
