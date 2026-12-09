@@ -22,6 +22,11 @@ const SONGS = [['晚风吹过的站台', '林间小屋', 177], ['Neon Drift', 'P
   ['Run Run Run', 'Kid Atlas', 242], ['星河入梦', '青柠', 168], ['咖啡馆的午后', '慢半拍', 288]]
   .map(([title, artist, dur], i) => ({ title, artist, dur, added: `2025-0${1 + (i % 9)}-${String(10 + i).padStart(2, '0')}T10:00:00` }));
 const id = (title) => songId(SONGS, title);
+/** 窗口里看得见、还没画出来的波形（收起的波形不会去拿，不等它们）。 */
+const SHOWN_PENDING = `[...document.querySelectorAll('.waveform.is-pending')].some((w) => {
+  const r = w.getBoundingClientRect();
+  return r.width > 0 && r.bottom > 0 && r.top < innerHeight;
+})`;
 
 describe('截图比对：新页面在几种窗口宽度下没有意外走样', { skip }, () => {
   let server;
@@ -52,7 +57,7 @@ describe('截图比对：新页面在几种窗口宽度下没有意外走样', {
         await page.goto(`${server.url}/new`);
         await page.run(`localStorage.setItem('hisound.prefs', ${JSON.stringify(JSON.stringify({ compare: [id('雾中灯塔'), id('星河入梦')] }))})`);
         await page.reload();
-        await page.waitFor(`${loaded} && !document.querySelector('.waveform.is-pending') && document.fonts.status === 'loaded'`, '页面画完、波形和字体都到了');
+        await page.waitFor(`${loaded} && document.fonts.status === 'loaded' && !${SHOWN_PENDING}`, '页面画完、看得见的波形和字体都到了');
         await new Promise((r) => setTimeout(r, 600));             // 等过场动画走完
         const actual = decode(await page.screenshot());
         writeFileSync(join(OUT, `${shot.name}.png`), encode(actual));
