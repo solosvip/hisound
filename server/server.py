@@ -28,7 +28,8 @@ from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
-from song_import import HOW_MANUAL, ImportRefused, Importer, handle as import_action  # noqa: E402
+from song_archive import HOW_MANUAL  # noqa: E402
+from song_import import ImportRefused, Importer, handle as import_action  # noqa: E402
 from song_details import DetailsRefused, SongDetails  # noqa: E402
 import web_files  # noqa: E402
 LIB_ARG = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('HISOUND_LIBRARY', '')
@@ -115,6 +116,10 @@ _jianying = load_settings().get('jianyingMusic')
 JIANYING = Path(_jianying).expanduser() if isinstance(_jianying, str) and _jianying.strip() \
     else Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music'          # 剪映专业版放用过的音乐的地方
 IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
+
+
+def image_type(f: Path) -> str:
+    return {'.png': 'image/png', '.webp': 'image/webp'}.get(f.suffix.lower(), 'image/jpeg')
 
 
 def cover_of(song):
@@ -265,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             if self._replied:
                 self.close_connection = True                        # 已经开始回了，只能断开
             else:
+                self.close_connection = True                        # 请求的内容可能没读完
                 self._json(500, {'ok': False, 'error': '服务出错了，详情见服务日志'})
 
     def do_HEAD(self):
@@ -307,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
                 f = find(unquote(path[len(prefix):]))
                 if not f:
                     return self._send(404, b'not found', 'text/plain')
-                return self._audio(f) if 'audio' in prefix else self._file(f, 'image/png' if f.suffix == '.png' else 'image/jpeg')
+                return self._audio(f) if 'audio' in prefix else self._file(f, image_type(f))
         if path.startswith('/api/peaks/'):
             song = songs_cached().get(unquote(path[len('/api/peaks/'):]))
             if not song:
@@ -324,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
                     f, ct = MEDIA.thumb(song, cover_of(song))
                 else:
                     f = cover_of(song)
-                    ct = 'image/png' if f and f.suffix.lower() == '.png' else 'image/jpeg'
+                    ct = image_type(f) if f else None
                 if not f:
                     return self._send(404, b'no cover', 'text/plain')
                 return self._file(f, ct)

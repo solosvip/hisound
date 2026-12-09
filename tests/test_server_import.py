@@ -61,9 +61,9 @@ class ImportServerTest(RunningServer):
     def listed(self):
         return {s['id']: s for s in json.loads(self.call('GET', '/api/songs')[2])['songs']}
 
-    def test_writes_need_this_page_as_origin(self):
+    def test_writes_need_this_page_as_origin_and_this_host(self):
         for path in WRITES:
-            for headers in ({}, {'Origin': 'http://evil.example'}):
+            for headers in ({}, {'Origin': 'http://evil.example'}, {'Origin': self.origin, 'Host': 'evil.example'}):
                 with self.subTest(path=path, headers=headers):
                     code = self.upload('a.mp3', b'x', headers)[0] if 'upload' in path else self.post(path, {}, headers)[0]
                     self.assertEqual(code, 403)

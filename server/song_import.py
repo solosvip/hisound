@@ -8,54 +8,35 @@
   clear()             清掉这一批里还没加进曲库的（存下的文件删掉）
   audio(编号)、cover(编号)  试听待添加的那一首、看它的封面
   clean()             服务启动时：删掉上次没加的存档、曲库里上次加到一半的隐藏文件夹
+放进曲库那一步（文件夹名、详情、复制后核对）在 server/song_archive.py。
 handle(importer, 路径, 请求内容, refresh)  服务收到的写动作（找剪映缓存、加进曲库、清掉），回 (状态码, 回给界面的)；加完调 refresh() 让曲库缓存作废
-每一项的状态：waiting 等着认、identifying 在认、found 认出来了、unknown 没认出来、exists 曲库里已经有了、failed 出错、added 加进去了。
+每一项的状态：waiting 等着认、identifying 在认、found 认出来了、unknown 没认出来、exists 曲库里已经有了、
+duplicate 和这一批里的另一首是同一首、failed 出错、added 加进去了。
+识别服务拒绝过一次（被封、限速太久）就记住：之后要问它的都直接算没认成，「清空列表」后才再问。
 认过的结果按音频内容记在 data/import-results.json（封面在 data/import-covers/）：同一个文件再来不再问识别服务。
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import queue
-import re
 import shutil
-import tempfile
 import threading
 import traceback
-import unicodedata
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 from recognizer import MIN_SECONDS, RecognizeError, Refused
+from song_archive import INFO, STAGING, ArchiveError, archive, details, safe_name, sha256
 
 AUDIO_SUFFIXES = {'.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus', '.aiff', '.aif'}
 MAX_UPLOAD = 1024 ** 3
 MAX_CHARS = 200
-INFO = '歌曲详情.json'
-STAGING = '.正在添加-'                                              # 曲库里放到一半的隐藏文件夹（列曲库时不算歌）
-HOW_SHAZAM = 'Shazam 声音指纹（在 hiSound 里添加）'
-HOW_MANUAL = '你在 hiSound 里听过这首并填写：歌名、歌手以你填的为准'
 CHUNK = 1024 * 1024
 
 
 class ImportRefused(Exception):
     """这件事做不了：带一句给人看的原因。"""
-
-
-def sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open('rb') as f:
-        for block in iter(lambda: f.read(CHUNK), b''):
-            h.update(block)
-    return h.hexdigest()
-
-
-def safe_name(value: str) -> str:
-    """能当文件夹名、文件名的样子（和原来的识别脚本一样）。"""
-    value = re.sub(r'[\x00-\x1f/\\:*?"<>|]', ' ', unicodedata.normalize('NFC', value)).strip(' .')
-    return value.encode('utf-8')[:160].decode('utf-8', errors='ignore').strip(' .') or '未命名歌曲'
 
 
 def clean_text(value, what: str, required: bool = False) -> str:
@@ -84,31 +65,40 @@ class Importer:
         self._lock = threading.Lock()
         self._queue: queue.Queue = queue.Queue()
         self._worker: threading.Thread | None = None
+        self._adding = threading.Lock()                           # 一次只加一批：两个标签页同时点「加进曲库」也不会加出两份
+        self._refused = ''                                        # 识别服务拒绝时说的话：有就不再问它，清空列表后重来
         self._hashes: dict[tuple, str] = {}                       # (路径, 大小, 修改时间) → 内容的 SHA256：没变就不重算
 
     # ---------- 排进去 ----------
     def upload(self, name: str, stream, length: int) -> dict:
-        name = safe_name(os.path.basename(str(name)))
-        if Path(name).suffix.lower() not in AUDIO_SUFFIXES:
-            raise ImportRefused(f'「{name}」不是音频文件（认得 {"、".join(sorted(s[1:] for s in AUDIO_SUFFIXES))}）')
+        stem, suffix = os.path.splitext(os.path.basename(str(name)))
+        if suffix.lower() not in AUDIO_SUFFIXES:
+            raise ImportRefused(f'「{stem}{suffix}」不是音频文件（认得 {"、".join(sorted(s[1:] for s in AUDIO_SUFFIXES))}）')
+        name = safe_name(stem) + suffix.lower()                    # 名字太长只截前面，扩展名留着
         if not 0 < length <= MAX_UPLOAD:
             raise ImportRefused('文件太大了，最多 1 GB' if length > 0 else '没收到文件')
         job_id = uuid.uuid4().hex[:12]
         folder = self.incoming / job_id
-        folder.mkdir(parents=True, exist_ok=True)
         path = folder / name
         try:
+            folder.mkdir(parents=True, exist_ok=True)
             with path.open('wb') as f:
                 left = length
                 while left > 0:
-                    chunk = stream.read(min(CHUNK, left))
+                    try:
+                        chunk = stream.read(min(CHUNK, left))
+                    except OSError:                               # 连接断了
+                        chunk = b''
                     if not chunk:
                         raise ImportRefused('文件没传完')
                     f.write(chunk)
                     left -= len(chunk)
-        except (OSError, ImportRefused):
+        except ImportRefused:
             shutil.rmtree(folder, ignore_errors=True)
             raise
+        except OSError as e:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise ImportRefused(f'存不下这个文件：{e.strerror or e}') from None
         return self._enqueue(job_id, name, path, origin='', staged=True)
 
     def from_jianying(self) -> list[dict]:
@@ -156,7 +146,8 @@ class Importer:
             try:
                 self._identify(job)
             except Refused as e:
-                self._fail_waiting(str(e))
+                with self._lock:
+                    self._refused = self._refused or str(e)
                 self._set(job, state='failed', error=str(e))
             except (RecognizeError, ImportRefused) as e:
                 self._set(job, state='failed', error=str(e))
@@ -178,7 +169,7 @@ class Importer:
             twin = next((j for j in self._jobs.values()
                          if j is not job and j.get('_sha') == sha and j['state'] in ('identifying', 'found', 'unknown')), None)
         if twin:
-            return self._set(job, state='exists', error=f'和「{twin["title"] or twin["name"]}」是同一首')
+            return self._set(job, state='duplicate', error=f'和这一批里的「{twin["title"] or twin["name"]}」是同一首')
         memo = self._results().get(sha)
         if memo is None:
             memo = self._recognize(path, sha)
@@ -194,6 +185,8 @@ class Importer:
         memo = {'dur': seconds, 'track': None, 'cover': ''}
         if seconds < MIN_SECONDS:
             memo['note'] = f'只有 {seconds:.1f} 秒，太短了认不出来'
+        elif self._refused:
+            raise Refused(self._refused)
         else:
             track = self.recognizer.recognize(path, seconds)
             if track:
@@ -212,12 +205,6 @@ class Importer:
             os.replace(tmp, self.results_file)
         return memo
 
-    def _fail_waiting(self, why):
-        with self._lock:
-            for j in self._jobs.values():
-                if j['state'] == 'waiting':
-                    j.update(state='failed', error=why)
-
     def _set(self, job, **changes):
         with self._lock:
             job.update(changes)
@@ -225,32 +212,33 @@ class Importer:
     # ---------- 加进曲库 ----------
     def add(self, picks) -> tuple[list[str], dict[str, str]]:
         added, notes = [], {}
-        for pick in picks if isinstance(picks, list) else []:
-            job_id = str(pick.get('id')) if isinstance(pick, dict) else ''
-            with self._lock:
-                job = self._jobs.get(job_id)
-            if not job or job['state'] not in ('found', 'unknown'):
-                notes[job_id] = '这一首不在待添加里了'
-                continue
-            try:
-                if job['state'] == 'found':
-                    title, artist = job['title'], job['artist']
-                else:
-                    title = clean_text(pick.get('title'), '歌名', required=True)
-                    artist = clean_text(pick.get('artist'), '歌手')
-                folder = self._archive(job, title, artist)
-            except ImportRefused as e:
-                notes[job_id] = str(e)
-                continue
-            self._set(job, state='added', song=folder.name, title=title, artist=artist)
-            if job['_staged']:
-                shutil.rmtree(job['_path'].parent, ignore_errors=True)
-            added.append(folder.name)
+        with self._adding:
+            for pick in picks if isinstance(picks, list) else []:
+                job_id = str(pick.get('id')) if isinstance(pick, dict) else ''
+                with self._lock:
+                    job = self._jobs.get(job_id)
+                if not job or job['state'] not in ('found', 'unknown'):
+                    notes[job_id] = '这一首不在待添加里了'
+                    continue
+                try:
+                    if job['state'] == 'found':
+                        title, artist = job['title'], job['artist']
+                    else:
+                        title = clean_text(pick.get('title'), '歌名', required=True)
+                        artist = clean_text(pick.get('artist'), '歌手')
+                    folder = self._archive(job, title, artist)
+                except (ImportRefused, ArchiveError) as e:
+                    notes[job_id] = str(e)
+                    continue
+                self._set(job, state='added', song=folder.name, title=title, artist=artist)
+                if job['_staged']:
+                    shutil.rmtree(job['_path'].parent, ignore_errors=True)
+                added.append(folder.name)
         return added, notes
 
     def _archive(self, job, title: str, artist: str) -> Path:
-        """照原来的识别脚本归档：先在曲库里的隐藏文件夹里放好、核对，再一次改名成正式的文件夹。"""
-        src, track = job['_path'], job['_track'] or {}
+        """先核对原文件没变、曲库里还没有，再照原来的识别脚本放进曲库（song_archive）。"""
+        src = job['_path']
         try:
             sha = self._sha(src)
         except OSError:
@@ -259,44 +247,8 @@ class Importer:
             raise ImportRefused('原文件在这期间变了，重新加一次试试')
         if sha in self._library():
             raise ImportRefused('曲库里已经有这一首了')
-        with src.open('rb') as f:
-            header = f.read(12)
-        ext = '.m4a' if header[4:8] == b'ftyp' else (src.suffix.lower() or '.mp3')
-        name = safe_name(title)
-        audio_name = name + ext
-        info = {'歌名': title, '歌手': artist, '专辑': track.get('album', ''), '发行日期': track.get('date', ''),
-                '唱片公司': track.get('label', ''), '音乐类型': track.get('genre', ''), '歌曲详情页': track.get('url', ''),
-                '封面来源': track.get('cover_url', ''), **({'Shazam歌曲编号': track['key']} if track else {}),
-                '音频时长秒数': round(job['_dur'], 3), '原文件路径': job['_origin'], '原文件名': job['name'],
-                '识别时间': datetime.now().astimezone().isoformat(timespec='seconds'),
-                '识别依据': [track['attempt']] if track.get('attempt') else [], '识别方式': HOW_SHAZAM if track else HOW_MANUAL,
-                '音频文件': audio_name, '封面文件': '', '音频SHA256': sha}
-        try:
-            with tempfile.TemporaryDirectory(prefix=STAGING, dir=self.lib) as tmp:
-                staging = Path(tmp) / 'song'
-                staging.mkdir()
-                shutil.copy2(src, staging / audio_name)
-                if self._sha(staging / audio_name) != sha:
-                    raise ImportRefused('复制进曲库后核对不上，没加；原文件还在')
-                cover = job.get('_cover')
-                if cover and cover.is_file():
-                    info['封面文件'] = '封面' + cover.suffix
-                    shutil.copyfile(cover, staging / info['封面文件'])
-                (staging / INFO).write_text(json.dumps(info, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-                final = self._free_folder(name, artist, Path(job['name']).stem)
-                staging.rename(final)
-        except OSError as e:
-            raise ImportRefused(f'写不进曲库，没加：{e.strerror or e}') from None
-        return final
-
-    def _free_folder(self, title: str, artist: str, stem: str) -> Path:
-        for candidate in (title, safe_name(f'{title} - {artist}') if artist else None, safe_name(f'{title} - {stem[:16]}')):
-            if candidate and not (self.lib / candidate).exists():
-                return self.lib / candidate
-        n = 2
-        while (self.lib / f'{title} ({n})').exists():
-            n += 1
-        return self.lib / f'{title} ({n})'
+        info = details(title, artist, job['_track'], dur=job['_dur'], origin=job['_origin'], name=job['name'], sha=sha)
+        return archive(self.lib, src, info, job.get('_cover'))
 
     # ---------- 看、清 ----------
     def jobs(self) -> list[dict]:
@@ -305,6 +257,7 @@ class Importer:
 
     def clear(self) -> None:
         with self._lock:
+            self._refused = ''
             gone = [j for j in self._jobs.values() if j['state'] != 'identifying']
             for j in gone:
                 del self._jobs[j['id']]
@@ -369,6 +322,8 @@ def handle(importer: Importer, path: str, body: dict, refresh) -> tuple[int, dic
         if path.endswith('/clear'):
             importer.clear()
             return 200, {'ok': True, 'jobs': importer.jobs()}
+        if not path.endswith('/add'):
+            return 404, {'ok': False, 'error': '没有这个动作'}
         added, notes = importer.add(body.get('items'))
         refresh()
         result = {'ok': not notes, 'added': added, 'notes': notes, 'error': '；'.join(notes.values()), 'jobs': importer.jobs()}

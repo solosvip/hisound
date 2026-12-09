@@ -10,10 +10,13 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'server'))
-from recognizer import Refused  # noqa: E402
-from song_import import HOW_MANUAL, HOW_SHAZAM, ImportRefused, Importer  # noqa: E402
+import song_archive  # noqa: E402
+from recognizer import RecognizeError, Refused  # noqa: E402
+from song_archive import HOW_MANUAL, HOW_SHAZAM  # noqa: E402
+from song_import import ImportRefused, Importer, handle  # noqa: E402
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'0' * 32
 FIELDS = ['歌名', '歌手', '专辑', '发行日期', '唱片公司', '音乐类型', '歌曲详情页', '封面来源', 'Shazam歌曲编号', '音频时长秒数',
@@ -30,13 +33,16 @@ def track(title, artist, album='', cover=None):
 
 
 class Recognizer:
-    """假识别：table 是 {音频内容: 认出来的一首}，查不到就是没认出来。refuse 里的内容当成被拒；gate 给了就等它放行再回话。"""
+    """假识别：table 是 {音频内容: 认出来的一首}，查不到就是没认出来。refuse 里的内容当成被拒，broken 里的读不出时长（坏文件）；
+    gate 给了就等它放行再回话。"""
 
-    def __init__(self, table=None, durations=None, refuse=(), gate=None):
-        self.table, self.durations, self.refuse, self.gate = table or {}, durations or {}, set(refuse), gate
+    def __init__(self, table=None, durations=None, refuse=(), gate=None, broken=()):
+        self.table, self.durations, self.refuse, self.gate, self.broken = table or {}, durations or {}, set(refuse), gate, set(broken)
         self.asked = []
 
     def duration(self, path):
+        if path.read_bytes() in self.broken:
+            raise RecognizeError('读不出这个文件的时长：可能不是音频，或者文件坏了')
         return self.durations.get(path.read_bytes(), 200.0)
 
     def recognize(self, path, seconds):
@@ -140,7 +146,7 @@ class ImportTest(unittest.TestCase):
         self.upload(imp, 'b.mp3', b'new-song')
         first, second = self.settle(imp)
         self.assertEqual(first['state'], 'found')
-        self.assertEqual((second['state'], second['error']), ('exists', '和「晚风」是同一首'))
+        self.assertEqual((second['state'], second['error']), ('duplicate', '和这一批里的「晚风」是同一首'))
 
     def test_not_audio_empty_or_cut_short_is_refused(self):
         imp = self.importer(Recognizer())
@@ -152,6 +158,25 @@ class ImportTest(unittest.TestCase):
             imp.upload('a.mp3', io.BytesIO(b'abc'), 10)
         self.assertEqual(imp.jobs(), [])
         self.assertFalse(self.data.joinpath('incoming').exists() and any(self.data.joinpath('incoming').iterdir()), '没传完的不留下')
+
+    def test_a_long_name_keeps_its_extension_and_a_full_disk_is_said_plainly(self):
+        imp = self.importer(Recognizer())
+        job = self.upload(imp, '很长的名字' * 12 + '.MP3', b'mystery')
+        self.assertTrue(job['name'].endswith('.mp3'), '名字太长只截前面，扩展名留着')
+        self.assertLessEqual(len(job['name'].encode()), 164)
+        self.settle(imp)
+        shutil.rmtree(self.data / 'incoming')
+        (self.data / 'incoming').write_text('挡路')                    # 存不进去（和磁盘满一样是写盘出错）
+        with self.assertRaisesRegex(ImportRefused, '存不下这个文件'):
+            self.upload(imp, 'b.mp3', b'other')
+
+    def test_a_broken_file_fails_on_its_own(self):
+        imp = self.importer(Recognizer({b'new-song': track('晚风', '林间小屋')}, broken={b'garbage'}))
+        self.upload(imp, 'bad.mp3', b'garbage')
+        self.upload(imp, 'good.mp3', b'new-song')
+        bad, good = self.settle(imp)
+        self.assertEqual((bad['state'], good['state']), ('failed', 'found'))
+        self.assertIn('读不出这个文件的时长', bad['error'])
 
     def test_results_are_remembered_so_the_same_file_is_not_asked_again(self):
         first = Recognizer({b'new-song': track('晚风', '林间小屋', cover=(PNG, '.png'))})
@@ -176,6 +201,13 @@ class ImportTest(unittest.TestCase):
         self.assertEqual([j['state'] for j in jobs], ['failed'] * 3)
         self.assertTrue(all('拒绝' in j['error'] for j in jobs))
         self.assertEqual(rec.asked, [b'one'])
+        self.upload(imp, 'four.mp3', b'four')                         # 被拒以后再拖进来的：也不问
+        self.assertEqual(self.settle(imp)[-1]['state'], 'failed')
+        self.assertEqual(rec.asked, [b'one'])
+        imp.clear()                                                   # 清空列表后重来：再问
+        self.upload(imp, 'four.mp3', b'four')
+        self.assertEqual(self.settle(imp)[-1]['state'], 'unknown')
+        self.assertEqual(rec.asked, [b'one', b'four'])
 
     def test_too_short_is_unknown_without_asking(self):
         rec = Recognizer({b'blip': track('不会用到', 'x')}, durations={b'blip': 2.0})
@@ -216,7 +248,44 @@ class ImportTest(unittest.TestCase):
             job = self.upload(imp, '晚风 原声.mp3', data)
             self.settle(imp)
             names += imp.add([{'id': job['id']}])[0]
-        self.assertEqual(names, ['晚风 - 林间小屋', '晚风 - 晚风 原声', '晚风 (2)'])
+        self.assertEqual(names, ['晚风 - 林间小屋', '晚风 - 林间小屋 (2)', '晚风 - 林间小屋 (3)'])
+        (self.lib / '山海').mkdir()
+        job = self.upload(imp, '山海.mp3', b'v4')                     # 没认出来、只填了歌名：没有歌手可加，直接加数
+        self.settle(imp)
+        self.assertEqual(imp.add([{'id': job['id'], 'title': '山海'}])[0], ['山海 (2)'])
+
+    def test_a_copy_that_does_not_check_out_leaves_nothing_in_the_library(self):
+        imp = self.importer(Recognizer({b'new-song': track('晚风', '林间小屋', cover=(PNG, '.png'))}))
+        job = self.upload(imp, 'a.mp3', b'new-song')
+        self.settle(imp)
+        before = sorted(p.name for p in self.lib.iterdir())
+        bad_copy = lambda src, dst: Path(dst).write_bytes(b'damaged')  # noqa: E731
+        with mock.patch.object(song_archive.shutil, 'copy2', bad_copy):
+            self.assertEqual(imp.add([{'id': job['id']}]), ([], {job['id']: '复制进曲库后核对不上，没加；原文件还在'}))
+        real_copyfile = shutil.copyfile
+
+        def full_disk_at_the_cover(src, dst, *args, **kwargs):          # 音频放好了，放封面时磁盘满了
+            if Path(dst).name.startswith('封面'):
+                raise OSError(28, 'No space left on device')
+            return real_copyfile(src, dst, *args, **kwargs)
+        with mock.patch.object(song_archive.shutil, 'copyfile', full_disk_at_the_cover):
+            self.assertEqual(imp.add([{'id': job['id']}]), ([], {job['id']: '写不进曲库，没加：No space left on device'}))
+        self.assertEqual(sorted(p.name for p in self.lib.iterdir()), before, '曲库里不多出半首，也不留隐藏文件夹')
+        self.assertEqual(imp.jobs()[0]['state'], 'found', '还能再加')
+        self.assertEqual(imp.add([{'id': job['id']}])[0], ['晚风'])
+
+    def test_adding_the_same_song_twice_at_once_adds_one_copy(self):
+        imp = self.importer(Recognizer({b'new-song': track('晚风', '林间小屋')}))
+        job = self.upload(imp, 'a.mp3', b'new-song')
+        self.settle(imp)
+        real, results = shutil.copy2, []
+        slow = lambda src, dst: (time.sleep(0.2), real(src, dst))[1]  # noqa: E731
+        with mock.patch.object(song_archive.shutil, 'copy2', slow):
+            threads = [threading.Thread(target=lambda: results.append(imp.add([{'id': job['id']}]))) for _ in range(2)]
+            [th.start() for th in threads]
+            [th.join() for th in threads]
+        self.assertEqual(sorted(len(added) for added, _ in results), [0, 1])
+        self.assertEqual([p.name for p in self.lib.iterdir() if p.name.startswith('晚风')], ['晚风'])
 
     def test_a_file_changed_after_it_was_identified_is_not_added(self):
         self.jianying.mkdir()
@@ -242,6 +311,13 @@ class ImportTest(unittest.TestCase):
         self.assertFalse((self.data / 'incoming').exists())
         self.assertFalse((self.lib / '.正在添加-abc').exists())
         self.assertTrue((self.lib / '老歌').is_dir())
+
+    def test_an_action_it_does_not_know_is_not_taken_as_adding(self):
+        imp = self.importer(Recognizer())
+        job = self.upload(imp, 'a.mp3', b'mystery')
+        self.settle(imp)
+        code, res = handle(imp, '/api/import/remove', {'items': [{'id': job['id'], 'title': '雨后'}]}, refresh=lambda: None)
+        self.assertEqual((code, imp.jobs()[0]['state']), (404, 'unknown'))
 
     def test_preview_audio_and_cover_of_a_waiting_song(self):
         imp = self.importer(Recognizer({b'new-song': track('晚风', '林间小屋', cover=(PNG, '.png'))}))
