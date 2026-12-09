@@ -186,7 +186,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(all(0 <= v <= 100 for v in peaks))
 
 
-class StartupTest(unittest.TestCase):
+class NoLibraryTest(unittest.TestCase):                             # 不能也叫 StartupTest：同名的类会把上面那个盖掉，上面的测试就不跑了
     def test_exits_with_hint_when_no_library_given(self):
         env = {k: v for k, v in os.environ.items() if k != 'HISOUND_LIBRARY'}
         r = subprocess.run([sys.executable, '-I', str(SERVER)], env=env, capture_output=True, text=True, timeout=15)
