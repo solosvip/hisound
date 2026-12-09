@@ -33,6 +33,16 @@ describe('要显示哪些歌、什么顺序', () => {
     assert.deepEqual(titles(visibleSongs(SONGS, { view: { type: 'mood', id: 'm2' } })), ['雾中灯塔']);
   });
 
+  test('加了星标的排在最前面，星标的、其余的各自按选的排序排；全部、最近添加、情绪、搜索里都是', () => {
+    const stars = { 晚风: 1, 雾中灯塔: 2, 'Neon Drift': 3 };
+    assert.deepEqual(titles(visibleSongs(SONGS, { stars })), ['Neon Drift', '雾中灯塔', '晚风', 'Alpha', '夏日汽水']);
+    assert.deepEqual(titles(visibleSongs(SONGS, { stars, sort: 'dur' })), ['雾中灯塔', 'Neon Drift', '晚风', '夏日汽水', 'Alpha']);
+    assert.deepEqual(titles(visibleSongs(SONGS, { stars, view: { type: 'recent' }, now: NOW })), ['Neon Drift', 'Alpha', '夏日汽水']);
+    assert.deepEqual(titles(visibleSongs(SONGS, { stars, view: { type: 'mood', id: 'm1' } })), ['雾中灯塔', '夏日汽水']);
+    assert.deepEqual(titles(visibleSongs(SONGS, { stars, query: 'a' })), ['Neon Drift', 'Alpha']);
+    assert.deepEqual(visibleSongs(SONGS, { stars }).map((s) => s.index), [1, 2, 3, 4, 5], '序号从上往下接着数');
+  });
+
   test('序号在算出来的列表里从 1 数起，换视图、搜索后重新数', () => {
     assert.deepEqual(visibleSongs(SONGS).map((s) => s.index), [1, 2, 3, 4, 5]);
     assert.deepEqual(visibleSongs(SONGS, { query: 'neon' }).map((s) => [s.title, s.index]), [['Neon Drift', 1], ['雾中灯塔', 2]]);
