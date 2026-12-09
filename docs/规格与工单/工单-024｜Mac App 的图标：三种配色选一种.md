@@ -13,7 +13,8 @@
 - 维护者选一种；没选之前用 A。
 
 ## 怎么做（AI 自定，交付时说明）
-- 图标由 `app/Sources/make-icon` 用代码画，颜色从 `web/tokens.css` 读，改了设计规范的颜色图标跟着变；构建脚本里写着用哪一款。
+- 图标由 `app/Sources/make-icon` 用代码画，颜色从 `web/tokens.css` 读，三根竖条照 `web/app/icons.js` 的 LOGO 画，
+  改了设计规范的颜色或页面的标志，图标跟着变；构建脚本里写着用哪一款。
 
 ## 验收
 - [ ] 维护者在问答台选一款
