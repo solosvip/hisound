@@ -26,6 +26,7 @@ sys.path.append(str(ROOT / 'server'))                               # 用 -I 启
 from cover_pool import CoverPool  # noqa: E402
 from http_files import FileReplies  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
+from local_settings import LocalSettings  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
@@ -42,7 +43,7 @@ HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 ORIGINS = {f'http://{h}' for h in HOSTS}
 STATE = DATA / 'state.json'
 MOODS = MoodBook(DATA / 'moods.json')                               # 情绪：维护者自己起名的分类（工单-008）
-SETTINGS = DATA / 'settings.json'
+SETTINGS = LocalSettings(DATA / 'settings.json')                     # 本机设置（不进仓库）
 DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
 DETAILS = SongDetails(DATA / 'backups')                             # 改详情前的备份（工单-017）
 MEDIA = MediaCache(DATA / 'cache' / 'thumbs', DATA / 'cache' / 'peaks')   # 缩略图和波形的缓存
@@ -96,33 +97,13 @@ def songs_cached(force=False):
         return _scan_cache['songs']
 
 
-def load_settings():
-    """本机设置：读不出来就当没设，并在服务日志里说一声（界面会照旧显示歌曲自带的封面）。"""
-    try:
-        s = json.loads(SETTINGS.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError):
-        s = None
-    if not isinstance(s, dict):
-        print(f'本机设置 {SETTINGS} 读不出来（要是 JSON 对象），先按没设处理', file=sys.stderr)
-        return {}
-    return s
-
-
-_pool_dir = load_settings().get('coverPool')
+_pool_dir = SETTINGS.load().get('coverPool')
 POOL = CoverPool(_pool_dir if isinstance(_pool_dir, str) and _pool_dir.strip() else None, DATA / 'cover-pool')
 
 
-def folder_setting(name: str, default: Path) -> Path:
-    """本机设置里写的文件夹（可以用 ~），没写用 default。"""
-    value = load_settings().get(name)
-    return Path(value).expanduser() if isinstance(value, str) and value.strip() else default
-
-
-JIANYING = folder_setting('jianyingMusic', Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music')   # 剪映专业版放用过的音乐的地方
+JIANYING = SETTINGS.folder('jianyingMusic', Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music')   # 剪映专业版放用过的音乐的地方
 IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
-SFX = SfxLibrary(folder_setting('sfxLibrary', LIB.parent / '音效库'), DATA / 'sfx-index.json')   # 音效库（工单-021）
+SFX = SfxLibrary(SETTINGS.folder('sfxLibrary', LIB.parent / '音效库'), DATA / 'sfx-index.json')   # 音效库（工单-021）
 
 
 def track(item_id):
