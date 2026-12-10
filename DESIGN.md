@@ -68,6 +68,12 @@ typography:
     fontWeight: 700
     lineHeight: 24px
     letterSpacing: 0.5px
+  brand:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 18px
+    fontWeight: 700
+    lineHeight: 24px
+    letterSpacing: -0.2px
   title-lg:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
     fontSize: 15px
@@ -159,7 +165,7 @@ components:
   brand:
     backgroundColor: "{colors.surface-container-low}"
     textColor: "{colors.on-surface}"
-    typography: "{typography.headline-sm}"
+    typography: "{typography.brand}"
   brand-logo:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -696,6 +702,7 @@ components:
 ## Typography
 
 - 西文和数字用系统字体（SF Pro），中文用苹方；标题和侧栏的分区名用宋体（Songti SC）。
+- 左上角的「hiSound」字样（`brand`）用系统无衬线字体的粗体，字距收紧一点，不用宋体（2026-12-09 维护者定）。
 - 列表里一首的歌名 13 号半粗、行高 20，歌手 12 号、行高 16，中间空 4，三样加起来正好和 40 像素的封面一样高。
 - 序号、时长、计数一律等宽数字，上下对得齐。
 - 行高都是 4 的倍数。
