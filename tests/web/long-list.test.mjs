@@ -120,7 +120,7 @@ describe('长列表只画眼前几排', { skip }, () => {
     const row = `document.querySelector('#sfx .list-item[data-id="${long}"]')`;
     await page.waitFor(`document.querySelector('.page-title-count').textContent === '${COUNT} 个' && !!${row}`, '回到全部，它在最前面那几个里');
     await page.run(`${button(long, 'play')}.click()`);
-    await page.waitFor(`${row}.classList.contains('is-playing') && /^[1-7]\.\d 秒$/.test(${row}.querySelector('.list-item-duration').textContent)`,
+    await page.waitFor(`${row}.classList.contains('is-playing') && /^[1-7]\\.\\d 秒$/.test(${row}.querySelector('.list-item-duration').textContent)`,
       '放起来，时间往前走');
     await scrollTo(10 ** 7);
     assert.equal(await page.run(`document.querySelectorAll('#sfx .is-playing').length`), 0, '没画它，也没别的标成在放');
