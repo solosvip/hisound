@@ -184,6 +184,15 @@
   --nav-item-input-color: var(--color-on-surface);
   --nav-item-input-font: var(--font-label-lg);
   --nav-item-input-letter-spacing: var(--letter-spacing-label-lg);
+  --nav-item-open-background: var(--color-surface-container-low);
+  --nav-item-open-color: var(--color-on-surface);
+  --nav-subitem-background: var(--color-surface-container-low);
+  --nav-subitem-color: var(--color-on-surface-variant);
+  --nav-subitem-font: var(--font-label-lg);
+  --nav-subitem-letter-spacing: var(--letter-spacing-label-lg);
+  --nav-subitem-rounded: var(--rounded-full);
+  --nav-subitem-height: var(--spacing-control-height);
+  --nav-subitem-guide-background: var(--color-outline-strong);
   --page-title-background: var(--color-surface);
   --page-title-color: var(--color-on-surface);
   --page-title-font: var(--font-headline-md);
@@ -574,4 +583,9 @@
   --error-message-rounded: var(--rounded-md);
   --skeleton-background: var(--color-surface-container-high);
   --skeleton-rounded: var(--rounded-xs);
+  --reading-progress-background: var(--color-surface-container-high);
+  --reading-progress-rounded: var(--rounded-full);
+  --reading-progress-height: var(--spacing-xs);
+  --reading-progress-width: 240px;
+  --reading-progress-bar-background: var(--color-primary);
 }

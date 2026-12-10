@@ -155,12 +155,20 @@ class OrganizeTest(unittest.TestCase):
 class PreviewTest(unittest.TestCase):
     def test_preview_lists_every_move_and_duplicate_with_the_ids_hisound_plays(self):
         import preview
-        from sfx_library import sfx_id
+        from sfx_library import content_id, sfx_id
         plan = {'moves': [{'from': '7-综艺/LAUGH1.wav', 'to': '综艺/笑声/笑声 01.wav', '拿不准': True, '备注': '没有信息</script>'}],
                 'duplicates': [{'remove': '7-综艺/哈哈.wav', 'same_as': '7-综艺/LAUGH1.wav'}]}
         data = preview.page_data(plan)
         self.assertEqual([(i['big'], i['small'], i['name']) for i in data['items']], [('综艺', '笑声', '笑声 01'), (preview.DUPES, '', '哈哈')])
-        self.assertEqual(data['items'][0]['id'], sfx_id('7-综艺/LAUGH1.wav'), '试听编号和 hiSound 服务算的一样')
+        self.assertEqual(data['items'][0]['id'], sfx_id('7-综艺/LAUGH1.wav'), '没给音效库：按位置算编号')
+        lib = Path(tempfile.mkdtemp(prefix='hisound-preview-'))
+        self.addCleanup(shutil.rmtree, lib)
+        for rel in ('7-综艺/LAUGH1.wav', '7-综艺/哈哈.wav'):
+            (lib / rel).parent.mkdir(parents=True, exist_ok=True)
+            (lib / rel).write_bytes(rel.encode())
+        first = preview.page_data(plan, lib)['items'][0]
+        self.assertEqual((first['id'], first['alt']), (content_id(lib / '7-综艺/LAUGH1.wav'), sfx_id('7-综艺/LAUGH1.wav')),
+                         '给了音效库：和新版服务一样按内容算，旧版服务用按位置算的那个')
         html = preview.render(plan, 'http://127.0.0.1:4391')
         self.assertEqual(html.count('</script>'), 1, '数据里的 </script> 不会提前结束脚本')
         self.assertIn('"http://127.0.0.1:4391"', html)

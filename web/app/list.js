@@ -135,6 +135,17 @@ export function mountList(el, on, { html = rowHtml, time = durationLabel, many =
       shown = [];
       fill(errorHtml(message));
     },
+    /** 第一次读音效库（工单-028）：和空列表一个样子，下面一条进度。再调一次只改字和进度条（进度条滑过去，不重画）。 */
+    showReading(done, total) {
+      shown = [];
+      if (!el.querySelector(':scope > .empty-state.is-reading')) {
+        fill('<div class="empty-state is-reading" role="status"><div class="empty-state-title">正在读音效库</div><div class="empty-state-detail"></div>'
+          + '<div class="reading-progress"><div class="reading-progress-bar"></div></div></div>', true);
+      }
+      const n = (x) => x.toLocaleString('en-US');
+      el.querySelector('.is-reading .empty-state-detail').textContent = `读了 ${n(done)} 个，一共 ${n(total)} 个 · 以后打开就快了`;
+      el.querySelector('.is-reading .reading-progress-bar').style.width = `${total ? Math.min(100, (done / total) * 100) : 0}%`;
+    },
     /** 列表照旧留着，最上面加一条出错的说明（已经有了就不重复加）。 */
     warnAbove(message) {
       if (!el.querySelector(':scope > .error-message')) el.insertAdjacentHTML('afterbegin', errorHtml(message));

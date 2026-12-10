@@ -1,5 +1,5 @@
-"""音效库的接口（工单-021）：用临时曲库和临时音效库（本机设置 sfxLibrary）真的起服务，用 HTTP 去问。
-音效的列表、试听（能只要一段）、波形、星标和歌共用一张表、永久删除只删那一个文件；写接口照样只认这一页。"""
+"""音效库的接口（工单-021、026）：用临时曲库和临时音效库（本机设置 sfxLibrary）真的起服务，用 HTTP 去问。
+音效的列表（带分类表）、试听（能只要一段）、波形、星标和歌共用一张表、永久删除只删那一个文件；写接口照样只认这一页。"""
 import json
 import shutil
 import unittest
@@ -30,9 +30,10 @@ class SfxServerTest(RunningServer):
     def test_lists_the_effects_with_their_category_and_length(self):
         got = self.effects()
         self.assertEqual((got['folder'].endswith('/我的音效'), got['exists']), (True, True))     # 在家目录里的写成 ~ 开头
-        self.assertEqual(sorted((e['name'], e['category'], e['dur'], e['file']) for e in got['effects']),
-                         [('叮', '未分类', 1.2, '叮.wav'), ('嗖', '转场', 0.8, '嗖.wav')])
+        self.assertEqual(sorted((e['name'], e['category'], e['sub'], e['dur'], e['file']) for e in got['effects']),
+                         [('叮', '未分类', '', 1.2, '叮.wav'), ('嗖', '转场', '', 0.8, '嗖.wav')])
         self.assertTrue(all(not k.startswith('_') for e in got['effects'] for k in e), '不把本机路径交给页面')
+        self.assertEqual((list(got['order'])[0], got['order']['拟声'][6], got['inbox']), ('转场', '工具', '待整理'), '分类表给页面排左边栏')
 
     def test_an_effect_plays_from_any_point(self):
         fx = self.fx('嗖')
@@ -103,8 +104,8 @@ class NoSfxFolderTest(RunningServer):
         code, _, data = self.call('GET', '/api/sfx')
         got = json.loads(data)
         self.assertEqual((code, got['exists'], got['effects']), (200, False, []))
-        self.assertTrue(got['folder'].endswith('音效库'), '默认是曲库旁边的「音效库」')
-        self.assertFalse((self.tmp / '音效库').exists())
+        self.assertTrue(got['folder'].endswith('/音效'), '默认是曲库旁边的「音效」（规格-06）')
+        self.assertFalse((self.tmp / '音效').exists())
 
 
 if __name__ == '__main__':

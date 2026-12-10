@@ -1,14 +1,15 @@
-/* 音效页（规格-04、工单-021）：切到音效看到音效库里的音效，按分类看、搜索、排序、悬停试听、星标、右键菜单、永久删除。
+/* 音效页（规格-04、规格-06、工单-021、026、028）：切到音效看到音效库里的音效，按大类、小类看，搜索（也搜文件夹），排序，悬停试听，星标，
+   右键菜单，永久删除；第一次读得久时显示读到哪了。
    假音效库里每个音效是一段没声音的 wav，无头 Chrome 真的会放起来（静音），所以能看到放的时间往前走。 */
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
 import { hover, loaded, rightClick, text } from './selectors.mjs';
 
 const skip = skipWithoutChrome();
 const SFX = { '转场/嗖.wav': 0.8, '转场/上升.wav': 3, '环境/城市/雨声.wav': 6, '叮.wav': 1.2 };
-const id = (rel) => `fx-${createHash('sha1').update(rel).digest('hex').slice(0, 16)}`;
+const IDS = {};                                                    // 相对位置 → 编号（编号按声音内容算，开页面前向服务要一次）
+const id = (rel) => IDS[rel];
 const row = (rel) => `#sfx .list-item[data-id="${id(rel)}"]`;
 const names = `[...document.querySelectorAll('#sfx .list-item:not(.is-skeleton, .is-ghost)')].map((r) => r.querySelector('.list-item-title').textContent)`;
 const playing = `(document.querySelector('#sfx .list-item.is-playing')?.dataset.id ?? null)`;
@@ -19,6 +20,7 @@ describe('音效页', { skip }, () => {
   let server, page;
   before(async () => {
     server = await startServer([{ title: '晨光', artist: '假歌手', dur: 6 }], { sfx: SFX });
+    for (const e of (await (await fetch(`${server.url}/api/sfx`)).json()).effects) IDS[e.path ? `${e.path}/${e.file}` : e.file] = e.id;
     page = await openPage({ width: 1600 });                        // 宽到每个都放得下波形
     await page.goto(`${server.url}/`);
     await page.waitFor(loaded, '音乐列表画出来');
@@ -30,26 +32,43 @@ describe('音效页', { skip }, () => {
     await server?.stop();
   });
 
-  test('列出音效库里的音效：第二行是分类，时长到 0.1 秒；左边栏按分类列出个数；顶栏没有添加音乐', async () => {
+  test('列出音效库里的音效：第二行是「大类 · 小类」，时长到 0.1 秒；左边栏按分类表列出大类和个数；顶栏没有添加音乐', async () => {
     assert.deepEqual(sorted(await page.run(names)), sorted(['嗖', '上升', '雨声', '叮']));
-    assert.equal(await page.run(text(`${row('环境/城市/雨声.wav')} .list-item-artist`)), '环境', '更深的文件夹算第一层那一类');
+    assert.equal(await page.run(text(`${row('环境/城市/雨声.wav')} .list-item-artist`)), '环境 · 城市', '第二层文件夹是小类');
+    assert.equal(await page.run(text(`${row('转场/嗖.wav')} .list-item-artist`)), '转场', '直接放在大类里的只写大类');
     assert.equal(await page.run(text(`${row('叮.wav')} .list-item-artist`)), '未分类');
     assert.equal(await page.run(text(`${row('转场/嗖.wav')} .list-item-duration`)), '0.8 秒');
     assert.deepEqual(await page.run(`[...document.querySelectorAll('${row('叮.wav')} [data-act]')].map((b) => b.dataset.act)`),
       ['play', 'star', 'finder', 'delete'], '没有比较区');
     assert.deepEqual(await page.run(`[...document.querySelectorAll('.app-categories .nav-item')].map((a) => a.textContent.trim())`),
-      ['环境1', '转场2', '未分类1'], '分类按名字排，「未分类」最后');
+      ['转场2', '环境1', '未分类1'], '大类按分类表的先后（转场在环境前），「未分类」最后；没点开时不列小类');
     assert.equal(await page.run(text('h1')), '全部音效');
     assert.equal(await page.run(text('.page-title-count')), '4 个');
     assert.equal(await page.run(text('.app-sidebar-foot')), '4 个音效');
     assert.equal(await page.run(`document.querySelector('[data-act="add"]').closest('[hidden]') !== null`), true, '添加音乐只在音乐那边');
   });
 
-  test('点分类只看这一类；搜索名字和分类；两边搜的字各记各的', async () => {
+  test('点大类看这一类、展开小类；点小类只看小类；小类的字和大类的名字左边对齐', async () => {
     await page.click('.app-categories [data-category="转场"]');
     assert.deepEqual(sorted(await page.run(names)), sorted(['嗖', '上升']));
     assert.equal(await page.run(text('h1')), '转场');
+    assert.equal(await page.run(`document.querySelectorAll('.app-categories .nav-subitem').length`), 0, '转场里没有小类，不展开');
+    await page.click('.app-categories [data-category="环境"]:not([data-sub])');
+    const label = (sel) => `document.querySelector('${sel} .nav-item-label').getBoundingClientRect().left`;
+    assert.equal(await page.run(label('.app-categories [data-sub="城市"]')), await page.run(label('.app-categories [data-category="环境"]:not([data-sub])')));
+    await page.click('.app-categories [data-sub="城市"]');
+    assert.deepEqual(await page.run(names), ['雨声']);
+    assert.equal(await page.run(text('h1')), '环境 · 城市');
+    assert.equal(await page.run(`document.querySelector('.app-categories [data-category="环境"]:not([data-sub])').classList.contains('is-open')`), true,
+      '大类那一行表示「在这一类里面」');
+    await page.click('.app-categories [data-category="转场"]');
+    assert.equal(await page.run(`document.querySelectorAll('.app-categories .nav-subitem').length`), 0, '点别的大类，刚才那个收起');
+  });
+
+  test('搜索名字、分类和文件夹；两边搜的字各记各的', async () => {
     await page.click('.app-nav[data-for="sfx"] [data-view="all"]');
+    await page.type('.search-field input', '城市');
+    assert.deepEqual(await page.run(names), ['雨声'], '搜小类（文件夹名）也找得到');
     await page.type('.search-field input', '环境');
     assert.deepEqual(await page.run(names), ['雨声'], '搜分类名也找得到');
     await page.type('.search-field input', '没有这个');
@@ -125,6 +144,17 @@ describe('音效页', { skip }, () => {
     await page.waitFor(`document.querySelector('.toast')?.textContent.includes('已永久删除「嗖」')`, '提示删掉了');
     const left = (await (await fetch(`${server.url}/api/sfx`)).json()).effects.map((e) => e.name);
     assert.deepEqual(sorted(left), sorted(['上升', '雨声', '叮']), '音效库里也没了');
+  });
+
+  test('第一次读音效库读得久：先显示「正在读音效库」和读到哪了，读完换成列表', async () => {
+    await page.beforeLoad(`{ const real = window.fetch; let n = 0;
+      window.fetch = (url, init) => (String(url).endsWith('/api/sfx') && n < 3
+        ? Promise.resolve(new Response(JSON.stringify({ folder: '~/音效', exists: true, order: {}, inbox: '待整理', reading: { done: ++n, total: 3 } })))
+        : real(url, init)); }`);
+    await page.reload();
+    await page.waitFor(`document.querySelector('#sfx .empty-state.is-reading .empty-state-title')?.textContent === '正在读音效库'`, '先显示在读');
+    await page.waitFor(`/^读了 [12] 个，一共 3 个/.test(document.querySelector('#sfx .is-reading .empty-state-detail').textContent)`, '读到哪了');
+    await page.waitFor(`${names}.length === 3`, '读完换成列表');
   });
 
   test('页面上没有没接住的脚本错误', () => {
