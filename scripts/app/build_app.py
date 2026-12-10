@@ -23,7 +23,6 @@ PACKAGE = ROOT / 'app'
 BUILD = ROOT / 'build'                      # 不进仓库（.gitignore）
 APP = BUILD / 'hiSound.app'
 INSTALLED = Path.home() / 'Applications' / 'hiSound.app'
-ICON_STYLE = 'A'                            # 图标款式（app/Sources/make-icon 画的 A 墨、B 纸、C 朱），维护者在问答台选
 BUNDLE_ID = 'io.github.hisound.app'
 
 
@@ -71,7 +70,7 @@ def build() -> None:
     iconset = BUILD / 'AppIcon.iconset'
     if iconset.exists():
         shutil.rmtree(iconset)
-    run(binaries / 'make-icon', ICON_STYLE, ROOT, iconset)
+    run(binaries / 'make-icon', ROOT, iconset)
     run('iconutil', '-c', 'icns', iconset, '-o', APP / 'Contents' / 'Resources' / 'AppIcon.icns')
     shutil.rmtree(iconset)
     with open(APP / 'Contents' / 'Info.plist', 'wb') as f:

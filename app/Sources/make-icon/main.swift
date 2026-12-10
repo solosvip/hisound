@@ -3,15 +3,14 @@ import HiSoundCore
 
 // 画 hiSound 的 App 图标（规格-05）。图案是页面左上角那个标志（三根圆头的竖条，像音量跳动），
 // 放进 macOS 标准的图标外形里（1024 的画布，图标 824 见方，四周留白，带一点投影）。
+// 黑底白条，和页面左上角的标志一样（2026-12-09 维护者在三款里选的「A 墨」）。
 // 颜色从 web/tokens.css 读，竖条照 web/app/icons.js 里的 LOGO 画（改了页面的标志，图标跟着变）。
-// 用法：make-icon <款式 A|B|C> <hiSound 的程序文件夹> <输出：xxx.iconset 文件夹，或 xxx.png 预览图>
-//   A 墨：黑底白条（和页面左上角的标志一样）；B 纸：纸色底黑条，中间那根朱红；C 朱：朱红底白条
+// 用法：make-icon <hiSound 的程序文件夹> <输出：xxx.iconset 文件夹，或 xxx.png 预览图>
 let args = CommandLine.arguments
-let root = args.count == 4 ? URL(fileURLWithPath: args[2]) : nil
-guard let root, let style = Style(rawValue: args[1]),
-      let css = try? String(contentsOf: root.appendingPathComponent("web/tokens.css"), encoding: .utf8),
+let root = args.count == 3 ? URL(fileURLWithPath: args[1]) : nil
+guard let root, let css = try? String(contentsOf: root.appendingPathComponent("web/tokens.css"), encoding: .utf8),
       let icons = try? String(contentsOf: root.appendingPathComponent("web/app/icons.js"), encoding: .utf8) else {
-    FileHandle.standardError.write(Data("用法：make-icon <A|B|C> <hiSound 的程序文件夹> <输出.iconset 或 输出.png>\n".utf8))
+    FileHandle.standardError.write(Data("用法：make-icon <hiSound 的程序文件夹> <输出.iconset 或 输出.png>\n".utf8))
     exit(2)
 }
 let tokens = Tokens(css: css)
@@ -21,11 +20,7 @@ guard bars.count == 3 else {
     FileHandle.standardError.write(Data("web/app/icons.js 的 LOGO 里没读到三根竖条（读到 \(bars.count) 根），图标照它画，先看看它改成什么样了\n".utf8))
     exit(1)
 }
-let output = URL(fileURLWithPath: args[3])
-
-enum Style: String {
-    case A, B, C
-}
+let output = URL(fileURLWithPath: args[2])
 
 /// 令牌里的颜色；给了 toward 就往那个颜色调 amount（0～1），渐变的两头用。
 func color(_ name: String, toward other: String? = nil, _ amount: Double = 0) -> CGColor {
@@ -69,14 +64,8 @@ func draw(size: Int) -> NSBitmapImageRep {
     g.scaleBy(x: s, y: s)
     let body = CGRect(x: 100, y: 100, width: 824, height: 824)
     let shape = iconShape(in: body)
-    let (top, bottom, ink, accent): (CGColor, CGColor, CGColor, CGColor) = switch style {
-    case .A: (color("--color-inverse-surface", toward: "--color-on-surface-variant", 0.35), color("--color-inverse-surface"),
-              color("--color-inverse-on-surface"), color("--color-inverse-on-surface"))
-    case .B: (color("--color-surface-container"), color("--color-surface-container-low"), color("--color-inverse-surface"),
-              color("--color-primary"))
-    case .C: (color("--color-primary", toward: "--color-on-primary", 0.08), color("--color-primary", toward: "--color-on-primary-container", 0.6),
-              color("--color-on-primary"), color("--color-on-primary"))
-    }
+    let top = color("--color-inverse-surface", toward: "--color-on-surface-variant", 0.35), bottom = color("--color-inverse-surface")
+    let ink = color("--color-inverse-on-surface")
     // 投影：方块下面一圈很淡的影子，像 Dock 里别的图标那样浮起来一点
     g.saveGState()
     g.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: CGColor(gray: 0, alpha: 0.28))
@@ -93,10 +82,10 @@ func draw(size: Int) -> NSBitmapImageRep {
     g.restoreGState()
     // 三根竖条：标志里 12×11 的那一块放大到 456 宽，摆在方块正中（格子的 y 朝下，画布的 y 朝上，翻一下）
     let unit: CGFloat = 38
-    for (index, bar) in bars.enumerated() {
+    for bar in bars {
         let rect = CGRect(x: 512 + (bar.minX - 8) * unit, y: 512 - (bar.maxY - 8) * unit, width: bar.width * unit, height: bar.height * unit)
         g.addPath(CGPath(roundedRect: rect, cornerWidth: rect.width / 2, cornerHeight: rect.width / 2, transform: nil))
-        g.setFillColor(index == 1 ? accent : ink)
+        g.setFillColor(ink)
         g.fillPath()
     }
     context.flushGraphics()
