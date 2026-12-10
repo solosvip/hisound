@@ -40,6 +40,7 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 .song-list::-webkit-scrollbar-thumb { background: var(--color-outline-strong); border-radius: var(--rounded-full); border: var(--spacing-xs) solid transparent;
   background-clip: padding-box; }
 .song-list > .error-message { grid-column: 1 / -1; margin: var(--spacing-xl) 0; } /* 左右和一首一首的边对齐 */
+.song-list > .list-spacer { grid-column: 1 / -1; }           /* 只画眼前几排时，上下没画的部分用它撑着（web/app/list-window.js） */
 
 /* 比较区浮在底部；提示条浮在比较区上方，比较区收起、展开都跟着 */
 .app-main > :is(.compare-dock, .app-foot) { margin: 0 var(--spacing-md) var(--spacing-md); }
