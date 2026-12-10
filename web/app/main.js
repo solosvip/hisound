@@ -17,6 +17,8 @@ import { openDetails } from './details.js';
 import { openImport } from './import-dialog.js';
 import { mountImportDrop } from './import-drop.js';
 import { mountSfx } from './sfx-page.js';
+import { openSettings } from './settings.js';
+import { inApp } from './native.js';
 
 const pref = (name, ok, fallback) => (ok(getPref(name)) ? getPref(name) : fallback);
 const S = {
@@ -119,7 +121,9 @@ const sidebar = mountSidebar($('.app-sidebar'), {
     { label: '删除情绪…', danger: true, onSelect: () => removeMood(id) }]),
   dropOnMood: (id, ids) => putInMood(id, ids, true),
   refresh: () => paintFrame(),
+  settings: inApp ? openSettings : undefined,
 });
+if (inApp) window.addEventListener('hisound:settings', openSettings);     // App 菜单「hiSound › 设置…」（⌘,）
 const topbar = mountTopbar($('.app-topbar'), [$('#list'), $('#sfx')], {
   add: () => importing(),
   sort(key) {

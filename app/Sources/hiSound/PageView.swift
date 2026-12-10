@@ -8,6 +8,7 @@ import WebKit
 /// - 网页里「选文件」弹出系统的选文件框；点到别的网站的链接用默认浏览器打开，不在 App 里换页。
 /// - 拖歌、拖音效出窗口时拖的是曲库里的原文件（DragOut.swift）。
 /// - 网页没打开（服务没回话）时说一声，不留一块空白。
+/// - 网页里的设置框（web/app/settings.js）要 App 换曲库、在访达中显示曲库；菜单「设置…」打开这个框。
 final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
     /// 服务的地址（http://127.0.0.1:端口/）。
     var server: URL?
@@ -15,6 +16,8 @@ final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
     var onShown: (() -> Void)?
     /// 网页没打开时调（给的是原因）。
     var onLoadFailed: ((Error) -> Void)?
+    /// 网页要 App 做一件事时调（给的是哪件：chooseLibrary 换曲库、revealLibrary 在访达中显示曲库）。
+    var onRequest: ((String) -> Void)?
     private var dragOut: DragOut?
 
     init(titlebarHeight: CGFloat, paper: NSColor) {
@@ -50,13 +53,20 @@ final class PageView: WKWebView, WKUIDelegate, WKNavigationDelegate {
         evaluateJavaScript("document.documentElement.style.setProperty('--app-titlebar-height', '\(Int(height))px');")
     }
 
-    // ---------- 拖出原文件（DragOut.swift） ----------
+    /// 打开网页里的设置框（菜单「hiSound › 设置…」）。
+    func openSettings() {
+        evaluateJavaScript("window.dispatchEvent(new Event('hisound:settings'));")
+    }
 
-    /// 网页开始拖歌时说一声要拖哪几首：马上去问服务它们的原文件在哪。
+    /// 网页说给 App 听的：开始拖歌时说要拖哪几首（马上去问服务原文件在哪）；设置框里点了按钮，交给 onRequest。
     fileprivate func received(_ message: WKScriptMessage) {
-        guard let body = message.body as? [String: Any], body["type"] as? String == "drag", let ids = body["ids"] as? [String], let server else { return }
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+        guard type == "drag" else { return onRequest?(type) ?? () }
+        guard let ids = body["ids"] as? [String], let server else { return }
         dragOut = DragOut(base: server, ids: ids)
     }
+
+    // ---------- 拖出原文件（DragOut.swift） ----------
 
     /// 取走网页刚说的那次拖歌的原文件；没有就回 nil（照 WebKit 原来的拖）。
     private func takeOriginals() -> [URL]? {

@@ -68,6 +68,12 @@ typography:
     fontWeight: 700
     lineHeight: 24px
     letterSpacing: 0.5px
+  brand:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
+    fontSize: 18px
+    fontWeight: 700
+    lineHeight: 24px
+    letterSpacing: -0.2px
   title-lg:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif"
     fontSize: 15px
@@ -159,7 +165,7 @@ components:
   brand:
     backgroundColor: "{colors.surface-container-low}"
     textColor: "{colors.on-surface}"
-    typography: "{typography.headline-sm}"
+    typography: "{typography.brand}"
   brand-logo:
     backgroundColor: "{colors.inverse-surface}"
     textColor: "{colors.inverse-on-surface}"
@@ -547,6 +553,35 @@ components:
     typography: "{typography.label-mono}"
   import-dialog:
     width: 720px
+  settings-dialog:
+    width: 560px
+  settings-label:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.label-sm}"
+  settings-folder:
+    backgroundColor: "{colors.surface-container}"
+    rounded: "{rounded.lg}"
+    height: 64px
+  settings-folder-icon:
+    backgroundColor: "{colors.inverse-surface}"
+    textColor: "{colors.inverse-on-surface}"
+    rounded: "{rounded.md}"
+    size: "{spacing.cover-size}"
+  settings-folder-glyph:
+    size: 20px
+  settings-folder-name:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.title-md}"
+  settings-folder-path:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
+  settings-hint:
+    backgroundColor: "{colors.surface-container}"
+    textColor: "{colors.on-surface-subtle}"
+    typography: "{typography.body-sm}"
   import-drop-zone:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface-subtle}"
@@ -696,6 +731,7 @@ components:
 ## Typography
 
 - 西文和数字用系统字体（SF Pro），中文用苹方；标题和侧栏的分区名用宋体（Songti SC）。
+- 左上角的「hiSound」字样（`brand`）用系统无衬线字体的粗体，字距收紧一点，不用宋体（2026-12-09 维护者定）。
 - 列表里一首的歌名 13 号半粗、行高 20，歌手 12 号、行高 16，中间空 4，三样加起来正好和 40 像素的封面一样高。
 - 序号、时长、计数一律等宽数字，上下对得齐。
 - 行高都是 4 的倍数。
@@ -704,6 +740,7 @@ components:
 
 - 4 像素网格：边距、间距、控件高度、图标外框、栏宽都是 4 的倍数；1 像素的细线、阴影参数、胶囊圆角例外。
 - 左边栏 232 宽；品牌下面是「音乐｜音效」两格切换（`segmented`：浅灰的槽里一块浮起来的白底，切换时滑过去），再往下是搜索和导航。
+  最底下一行灰字是总量（几首 · 几小时，或几个音效）；在 Mac App 里这一行右边是设置的齿轮（`icon-button`），和上面情绪那一行的「+」在同一列。
   顶栏 56 高，放标题、添加音乐、排序、悬停试听、音量。
 - 在 Mac App 里（规格-05）：窗口没有单独的标题栏，页面铺到最顶；左上角红黄绿三个圆钮那一条（28 高，App 告诉页面）左边栏和右边各自让开，
   让出来的那一条是各栏自己的底色，看上去只是上边的留白多了一条；按住它拖窗口。全屏时没有这一条。
@@ -807,6 +844,13 @@ components:
   脚：左边一句灰字（`import-progress`）：没有歌时说「加进去是复制一份，原文件不动」，有歌后前面多一个「清空列表」（`button-ghost`），
   这句换成进度（在认第几首、认出几首，或者「剪映缓存里没有曲库还没有的歌」）；
   右边「加进曲库（N 首）」（`button-primary`，一首没勾时变浅、不能点：`button-primary-disabled`）。关框用右上角的 ✕ 或 Esc。
+- **设置框（`settings-dialog`）**：只在 Mac App 里有，从左边栏底下的齿轮或菜单「hiSound › 设置…」（⌘,）打开。和详情框一样宽 560、
+  同一套遮罩、卡片和宋体标题「设置」，右下一个「完成」（`button-primary`）。下面一项一段，现在只有曲库：
+  一行小字标签「曲库」（`settings-label`），下面一张 64 高的白卡（`settings-folder`，细描边、圆角 12）：
+  左边 40 见方的黑底圆角方块里 20 的白色文件夹（`settings-folder-icon`、`settings-folder-glyph`，带封面那样的浅阴影），
+  中间文件夹名（`settings-folder-name`，13 号半粗）和它在哪（`settings-folder-path`，12 号灰字，家目录写成 ~，太长省略），
+  右边两颗胶囊按钮「在访达中显示」「更换…」（`chip`，隔 4）。卡下两行灰字（`settings-hint`，一句一行）说这个文件夹管什么、换了会怎样。
+  以后加设置项，照这一段往下排。
 - **拖文件进窗口（`import-drop`）**：从访达拖音频文件到 hiSound 窗口任何地方，整个窗口盖一层纸色（92% 不透明），
   中间一块 480×240 的白卡（`import-drop-target`，2 粗的浅灰虚线），和添加音乐框的落点一个样子：黑方块里白色箭头，
   「松手添加到曲库」（15 号半粗），下面一行小字。从列表里拖歌不出这层。

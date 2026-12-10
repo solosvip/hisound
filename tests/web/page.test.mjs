@@ -35,6 +35,13 @@ describe('新页面：全部歌曲', { skip }, () => {
     assert.equal(await page.run(`document.querySelector('.list-item-artist').textContent`), 'Polar Youth');
   });
 
+  test('左上角的「hiSound」用无衬线字体；设置只在 Mac App 里有，浏览器里左边栏底下没有齿轮', async () => {
+    const family = await page.run(`getComputedStyle(document.querySelector('.brand b')).fontFamily`);
+    assert.match(family, /sans-serif$/, '2026-12-09 维护者定：hiSound 字样用无衬线');
+    assert.doesNotMatch(family, /Songti|STSong/);
+    assert.equal(await page.run(`!!document.querySelector('.app-sidebar-foot .icon-button')`), false);
+  });
+
   test('序号那一列按曲库总首数（12 首，两位）定宽', async () => {
     assert.equal(await page.run(`getComputedStyle(document.querySelector('#list')).getPropertyValue('--list-item-index-digits')`), '2');
   });

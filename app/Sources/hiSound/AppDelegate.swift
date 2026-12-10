@@ -4,7 +4,7 @@ import HiSoundCore
 /// 打开 App 到退出的整个过程（规格-05）：
 /// 找到程序文件夹 → 开窗口（先是纸色的空窗口）→ 确定曲库（第一次打开时让你选）→ 启动本机小服务（ServerRunner.swift）
 /// → 服务好了把网页装进窗口（MainWindow.swift、PageView.swift）。关窗口或 ⌘Q 就退出，退出时停掉自己启动的服务。
-/// 菜单在 MainMenu.swift；曲库放哪、记在哪在 LibraryFolder.swift。
+/// 菜单在 MainMenu.swift；曲库放哪、记在哪在 LibraryFolder.swift；换曲库从网页里的设置框（web/app/settings.js）点。
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: MainWindow?
     private var server: ServerRunner?
@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let window = MainWindow(tokens: tokens)
         self.window = window
         window.page.onLoadFailed = { [weak self] error in self?.pageFailed(error) }
+        window.page.onRequest = { [weak self] request in self?.pageAsked(request) }
         window.show()
         guard let library = options.library ?? LibraryFolder.remembered() ?? LibraryFolder.choose(LibraryFolder.openingReason, window: window.window) else {
             return NSApp.terminate(nil)
@@ -101,9 +102,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server?.stop()
     }
 
-    // ---------- 菜单 ----------
+    // ---------- 菜单、设置框 ----------
 
-    @objc func chooseLibrary(_ sender: Any?) {
+    @objc func openSettings(_ sender: Any?) {
+        window?.page.openSettings()
+    }
+
+    /// 设置框里的按钮。
+    private func pageAsked(_ request: String) {
+        switch request {
+        case "chooseLibrary": chooseLibrary()
+        case "revealLibrary": revealLibrary()
+        default: break
+        }
+    }
+
+    private func chooseLibrary() {
         guard let root, let server else { return }
         guard server.owned else {
             return Alerts.tell("换曲库要先停掉终端里开的服务", detail: "现在用的服务是在终端里开的，App 换不了它的曲库。"
@@ -114,7 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server.stop { [weak self] in self?.start(library: library, root: root) }
     }
 
-    @objc func revealLibrary(_ sender: Any?) {
+    private func revealLibrary() {
         guard let library = server?.served else { return }
         NSWorkspace.shared.activateFileViewerSelecting([library])
     }

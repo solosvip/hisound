@@ -136,7 +136,8 @@ describe('新页面：添加音乐', { skip }, () => {
     await page.click(`${DIALOG} .import-item .checkbox input`);
     await page.click(`${DIALOG} [data-act="add"]`);
     await page.waitFor(`!${open}`, '加完框关上', 10000);
-    assert.equal(await page.run(text('.toast')), '「山海」加进了曲库');
+    // 框一加完就关，提示要等列表重新读完才换上（读得早会读到上一条测试留下的「加进曲库 2 首」）
+    await page.waitFor(`${text('.toast')} === '「山海」加进了曲库'`, '提示加进了「山海」');
     await openImport();
     await page.click(`${DIALOG} [data-act="clear"]`);
     await page.click(`${DIALOG} [data-act="jianying"]`);

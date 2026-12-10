@@ -1,4 +1,4 @@
-/* 左边栏：品牌、「音乐｜音效」两格切换、搜索框、导航、分组、总量。
+/* 左边栏：品牌、「音乐｜音效」两格切换、搜索框、导航、分组、总量（在 Mac App 里总量右边是设置的齿轮）。
    音乐：全部歌曲、星标、最近添加，下面是情绪——可以新建（点 +）、改名（双击或右键）、删除（右键），把歌拖上去就归进这个情绪。
    音效（规格-04）：全部音效、星标，下面是分类（音效库的第一层子文件夹，只看不改）。搜索框两边共用。
    带 data-for 的部分只在看音乐（music）或音效（sfx）时出现，由入口统一切换。 */
@@ -17,7 +17,8 @@ const navHtml = (views) => views.map((v) => `<a class="nav-item" data-view="${v.
 const NAME_MAX = 8;                                        // 和服务那边一样：左边栏放得下的长度
 
 /** on：{ mode(m), query(词), view(视图), createMood(名字) → Promise<做成没有>, renameMood(编号, 名字) → Promise<做成没有>,
-          moodMenu(编号, x, y), dropOnMood(编号, ids), refresh() 输入框收起后重画一次 }
+          moodMenu(编号, x, y), dropOnMood(编号, ids), refresh() 输入框收起后重画一次，
+          settings() 打开设置框（只在 Mac App 里给：给了，左边栏底下才有齿轮） }
     返回 paint、focusSearch、clearSearch、newMood、renameMood。 */
 export function mountSidebar(el, on) {
   el.innerHTML = `
@@ -33,7 +34,8 @@ export function mountSidebar(el, on) {
     <nav class="app-nav" data-for="sfx">${navHtml(SFX_VIEWS)}</nav>
     <div class="sidebar-section-label" data-for="sfx"><span>分类</span></div>
     <nav class="app-moods app-categories" data-for="sfx"></nav>
-    <div class="app-sidebar-foot"></div>`;
+    <div class="app-sidebar-foot"><span class="app-sidebar-total"></span>${on.settings
+      ? `<button class="icon-button" data-act="settings" title="设置（⌘,）" aria-label="设置">${icon('settings')}</button>` : ''}</div>`;
   const tabs = $$('.segmented-item', el), input = $('.search-field input', el), moodsEl = $('.app-moods[data-for="music"]', el);
   const categoriesEl = $('.app-categories', el);
   let lastCategories = null, lastMode = null;              // 分类名单没变就不重画；换了一边，搜索框换成那边搜的字
@@ -70,6 +72,7 @@ export function mountSidebar(el, on) {
   };
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-act="new-mood"]')) return api.newMood();
+    if (e.target.closest('[data-act="settings"]')) return on.settings();
     pick(e);
   });
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.nav-item')) pick(e); });
@@ -164,7 +167,7 @@ export function mountSidebar(el, on) {
           : '<p class="app-sidebar-hint">点右上角的 + 新建一个情绪，再把歌拖上来</p>';
       }
       const foot = mode === 'music' ? ready && `${total} 首 · ${hours} 小时` : sfx.ready && sfx.total && `${sfx.total} 个音效`;
-      $('.app-sidebar-foot', el).textContent = foot || '';
+      $('.app-sidebar-total', el).textContent = foot || '';
     },
     focusSearch() {
       input.focus();
