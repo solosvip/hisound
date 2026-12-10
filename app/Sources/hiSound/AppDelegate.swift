@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch request {
         case "chooseLibrary": chooseLibrary()
         case "revealLibrary": revealLibrary()
+        case "chooseSfxLibrary": chooseSfxLibrary()
         default: break
         }
     }
@@ -126,6 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let library = LibraryFolder.choose(.change, window: window?.window) else { return }
         window?.showWaiting()
         server.stop { [weak self] in self?.start(library: library, root: root) }
+    }
+
+    /// 换音效库（工单-029）：选好的文件夹交给网页，网页交给服务换过去。
+    private func chooseSfxLibrary() {
+        guard let folder = SfxFolder.choose(near: server?.served) else { return }
+        window?.page.sfxLibraryChosen(folder)
     }
 
     private func revealLibrary() {

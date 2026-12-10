@@ -17,7 +17,7 @@ import { openDetails } from './details.js';
 import { openImport } from './import-dialog.js';
 import { mountImportDrop } from './import-drop.js';
 import { mountSfx } from './sfx-page.js';
-import { openSettings } from './settings.js';
+import { openSettings, sfxFolderChosen } from './settings.js';
 import { inApp } from './native.js';
 
 const pref = (name, ok, fallback) => (ok(getPref(name)) ? getPref(name) : fallback);
@@ -124,6 +124,9 @@ const sidebar = mountSidebar($('.app-sidebar'), {
   settings: inApp ? openSettings : undefined,
 });
 if (inApp) window.addEventListener('hisound:settings', openSettings);     // App 菜单「hiSound › 设置…」（⌘,）
+if (inApp) window.addEventListener('hisound:sfx-library', async (e) => {  // 设置框里换了音效库（工单-029）：App 选好文件夹交回来
+  if (await sfxFolderChosen(e.detail)) sfx.load({ fresh: true });
+});
 const topbar = mountTopbar($('.app-topbar'), [$('#list'), $('#sfx')], {
   add: () => importing(),
   sort(key) {

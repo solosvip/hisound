@@ -6,7 +6,7 @@
 换封面不写曲库：记在封面池的分配记录里（工单-018）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py；
 "jianyingMusic": "<文件夹>" 换添加音乐框里「剪映缓存」去哪找；
-"sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效库」，只读，见 server/sfx_library.py）。
+"sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效」，只读，见 server/sfx_library.py；App 的设置框里能换，换了马上生效）。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
 import json
@@ -26,10 +26,13 @@ sys.path.append(str(ROOT / 'server'))                               # 用 -I 启
 from cover_pool import CoverPool  # noqa: E402
 from http_files import FileReplies  # noqa: E402
 from library_delete import DeleteRefused, record, remove_entry  # noqa: E402
+from local_settings import LocalSettings  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
+from sfx_folder import sfx_folder_action  # noqa: E402
 from sfx_library import PREFIX as SFX_PREFIX, SfxLibrary, public as public_sfx  # noqa: E402
+from sfx_standard import INBOX, TAXONOMY  # noqa: E402
 from song_archive import HOW_MANUAL  # noqa: E402
 from song_import import ImportRefused, Importer, handle as import_action  # noqa: E402
 from song_details import DetailsRefused, SongDetails  # noqa: E402
@@ -42,7 +45,7 @@ HOSTS = {f'127.0.0.1:{PORT}', f'localhost:{PORT}'}
 ORIGINS = {f'http://{h}' for h in HOSTS}
 STATE = DATA / 'state.json'
 MOODS = MoodBook(DATA / 'moods.json')                               # 情绪：维护者自己起名的分类（工单-008）
-SETTINGS = DATA / 'settings.json'
+SETTINGS = LocalSettings(DATA / 'settings.json')                     # 本机设置（不进仓库）
 DELETED_LOG = DATA / 'deleted.log'                                  # 删除记录：什么时候删了哪首（只记名字）
 DETAILS = SongDetails(DATA / 'backups')                             # 改详情前的备份（工单-017）
 MEDIA = MediaCache(DATA / 'cache' / 'thumbs', DATA / 'cache' / 'peaks')   # 缩略图和波形的缓存
@@ -50,7 +53,7 @@ MAX_BODY = 16 * 1024
 MAX_IMAGE = 30 * 1024 * 1024                                        # 换封面时传来的图片最大 30 MB（工单-018）
 WRITES = ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore',
           '/api/cover/shuffle', '/api/cover/upload', '/api/cover/set', '/api/import/upload', '/api/import/jianying', '/api/import/add',
-          '/api/import/clear')
+          '/api/import/clear', '/api/sfx/folder', '/api/sfx/reveal-folder')
 _state_lock = threading.Lock()
 
 
@@ -96,33 +99,14 @@ def songs_cached(force=False):
         return _scan_cache['songs']
 
 
-def load_settings():
-    """本机设置：读不出来就当没设，并在服务日志里说一声（界面会照旧显示歌曲自带的封面）。"""
-    try:
-        s = json.loads(SETTINGS.read_text(encoding='utf-8'))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError):
-        s = None
-    if not isinstance(s, dict):
-        print(f'本机设置 {SETTINGS} 读不出来（要是 JSON 对象），先按没设处理', file=sys.stderr)
-        return {}
-    return s
-
-
-_pool_dir = load_settings().get('coverPool')
+_pool_dir = SETTINGS.load().get('coverPool')
 POOL = CoverPool(_pool_dir if isinstance(_pool_dir, str) and _pool_dir.strip() else None, DATA / 'cover-pool')
 
 
-def folder_setting(name: str, default: Path) -> Path:
-    """本机设置里写的文件夹（可以用 ~），没写用 default。"""
-    value = load_settings().get(name)
-    return Path(value).expanduser() if isinstance(value, str) and value.strip() else default
-
-
-JIANYING = folder_setting('jianyingMusic', Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music')   # 剪映专业版放用过的音乐的地方
+JIANYING = SETTINGS.folder('jianyingMusic', Path.home() / 'Movies' / 'JianyingPro' / 'User Data' / 'Cache' / 'music')   # 剪映专业版放用过的音乐的地方
 IMPORTER = Importer(LIB, DATA, pick_recognizer(), JIANYING)       # 添加音乐（工单-019、020）
-SFX = SfxLibrary(folder_setting('sfxLibrary', LIB.parent / '音效库'), DATA / 'sfx-index.json')   # 音效库（工单-021）
+SFX = SfxLibrary(SETTINGS.folder('sfxLibrary', LIB.parent / '音效'), DATA / 'sfx-index.json')   # 音效库（工单-021，规格-06：和曲库并排）
+SFX_WAIT = 1.0                                                      # 读音效库超过这么多秒，先回进度（工单-028）
 
 
 def track(item_id):
@@ -341,7 +325,7 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
             ids = parse_qs(self.path.partition('?')[2]).get('id', [])[:200]           # 也说曲库在哪：App 接上终端里开的服务时靠它认出是 hiSound、知道曲库
             return self._json(200, {'library': str(LIB), 'paths': {i: str(t['_audio']) for i in ids if (t := track(i))}})
         if path == '/api/settings':                                 # App 的设置框（规格-05）：现在用的曲库在哪（家目录写成 ~）
-            return self._json(200, {'library': shown_path(LIB)})
+            return self._json(200, {'library': shown_path(LIB), 'sfxLibrary': shown_path(SFX.folder)})
         if path.startswith('/api/details/'):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:
@@ -350,10 +334,12 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
         if path.startswith('/cover-image/'):                       # 换封面时框里预览的那张（还没保存）
             f = POOL.image(path[len('/cover-image/'):])
             return self._file(f, 'image/jpeg') if f else self._send(404, b'not found', 'text/plain')
-        if path == '/api/sfx':
-            items = SFX.items()
-            return self._json(200, {'folder': shown_path(SFX.folder), 'exists': SFX.folder.is_dir(),
-                                    'effects': [public_sfx(x) for x in items.values()]})
+        if path == '/api/sfx':                                      # 分类表给页面排左边栏（规格-06）；读得久先回进度（工单-028）
+            items = SFX.peek(SFX_WAIT)
+            base = {'folder': shown_path(SFX.folder), 'exists': SFX.folder.is_dir(), 'order': TAXONOMY, 'inbox': INBOX}
+            if items is None:
+                return self._json(200, {**base, 'reading': SFX.progress()})
+            return self._json(200, {**base, 'effects': [public_sfx(x) for x in items.values()]})
         if path == '/api/import':
             return self._json(200, {'jobs': IMPORTER.jobs()})
         for prefix, find in (('/api/import/audio/', IMPORTER.audio), ('/api/import/cover/', IMPORTER.cover)):
@@ -410,6 +396,8 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
             return self._json(*mood_action(MOODS, body, songs_cached()))
         if path.startswith('/api/import/'):
             return self._json(*import_action(IMPORTER, path, body, refresh=lambda: songs_cached(force=True)))
+        if path.startswith('/api/sfx/'):
+            return self._json(*sfx_folder_action(path, body, SFX, LIB, SETTINGS, shown_path))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
         known, asked = songs_cached(), [str(i) for i in raw_ids[:200]]
         effects = any(i.startswith(SFX_PREFIX) for i in asked) and path in ('/api/star', '/api/reveal', '/api/delete')
@@ -484,6 +472,7 @@ def main():
     POOL.prune()                                                    # 上次换封面时看过没选的副本：开始接请求之前清，不会清掉这次刚挑的
     IMPORTER.clean()                                                # 上次添加音乐没加的存档、曲库里加到一半的隐藏文件夹
     threading.Thread(target=warm_covers, daemon=True).start()
+    SFX.peek(0)                                                     # 一启动就在后台读音效库（工单-028）
     threading.Thread(target=lambda: [MEDIA.warm(list(src().values())) for src in (songs_cached, SFX.items)], daemon=True).start()   # 先歌后音效
     print(f'hiSound 已启动：http://127.0.0.1:{PORT}/   曲库：{LIB}（{len(songs_cached())} 首）', flush=True)
     try:

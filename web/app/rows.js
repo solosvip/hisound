@@ -45,9 +45,10 @@ export function rowHtml(song, moodOf) {
   return itemHtml(song, { cover, second: song.artist || '未知歌手', tags, tagsTitle, actions, duration: durationLabel(song.dur) });
 }
 
-/** 一个音效一行（规格-04）：封面那一格是音效图标，第二行是分类，时长到 0.1 秒；按钮是星标、在访达中显示、永久删除（没有比较区）。 */
+/** 一个音效一行（规格-04、规格-06）：封面那一格是音效图标，第二行是「大类 · 小类」（effectItem 算好的），时长到 0.1 秒；
+    按钮是星标、在访达中显示、永久删除（没有比较区）。 */
 export function sfxRowHtml(fx) {
-  return itemHtml(fx, { cover: icon('sfx'), second: fx.category, actions: `${STAR_FINDER}${DELETE}`, duration: sfxDurationLabel(fx.dur),
+  return itemHtml(fx, { cover: icon('sfx'), second: fx.artist, actions: `${STAR_FINDER}${DELETE}`, duration: sfxDurationLabel(fx.dur),
     cls: ' sfx-item' });
 }
 

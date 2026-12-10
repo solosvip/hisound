@@ -1,8 +1,9 @@
 """整理预览（工单-025）：把整理计划画成一页网页，挪文件之前给维护者看。
 
-用法：python3 -I scripts/sfx/preview.py <计划.json> <输出.html> [<试听地址>]
+用法：python3 -I scripts/sfx/preview.py <计划.json> <输出.html> <音效库> [<试听地址>]
   左边是新的分类树（大类、小类、个数），右边是这一类里每个音效的新名字和原来的位置；能搜、能只看拿不准的；
-  点左边的圆钮试听（声音从开着的 hiSound 服务拿，默认 http://127.0.0.1:4391，按挪之前的位置算编号）。
+  点左边的圆钮试听：声音从开着的 hiSound 服务拿（默认 http://127.0.0.1:4391），编号按声音内容算（工单-027），
+  服务还是旧版（按位置算编号）时自动换成按位置算的编号再试一次。
   最下面一组是内容完全一样、要进废纸篓的重复文件。页面不联网，数据直接写在网页里。
 """
 from __future__ import annotations
@@ -12,21 +13,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'server'))
-from sfx_library import sfx_id  # noqa: E402  试听编号和 hiSound 服务算的一样
+from sfx_library import content_id, sfx_id  # noqa: E402  试听编号和 hiSound 服务算的一样
 from sfx_standard import TAXONOMY  # noqa: E402
 
 DUPES = '进废纸篓的重复文件'
 
 
-def page_data(plan: dict) -> dict:
+def page_data(plan: dict, library: Path | None = None) -> dict:
+    """library 给了就按声音内容算试听编号（alt 是按位置算的，旧版服务用）；没给两个都按位置算。"""
+    ids = (lambda rel: content_id(Path(library) / rel)) if library else sfx_id
     items = []
     for m in plan['moves']:
         big, small, file = m['to'].split('/', 2)
-        items.append({'big': big, 'small': small, 'name': file.rsplit('.', 1)[0], 'from': m['from'], 'id': sfx_id(m['from']),
+        items.append({'big': big, 'small': small, 'name': file.rsplit('.', 1)[0], 'from': m['from'], 'id': ids(m['from']), 'alt': sfx_id(m['from']),
                       'unsure': bool(m.get('拿不准')), 'note': m.get('备注', '')})
     for d in plan['duplicates']:
-        items.append({'big': DUPES, 'small': '', 'name': Path(d['remove']).stem, 'from': d['remove'], 'id': sfx_id(d['remove']),
-                      'unsure': False, 'note': '和「' + d['same_as'] + '」内容完全一样，留那一个'})
+        items.append({'big': DUPES, 'small': '', 'name': Path(d['remove']).stem, 'from': d['remove'], 'id': ids(d['remove']),
+                      'alt': sfx_id(d['remove']), 'unsure': False, 'note': '和「' + d['same_as'] + '」内容完全一样，留那一个'})
     return {'order': {b: s for b, s in TAXONOMY.items()}, 'items': items}
 
 
@@ -78,7 +81,8 @@ const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>'
 const PLAY = '<svg viewBox="0 0 12 12"><path d="M3 1.5v9l7.5-4.5z"/></svg>', STOP = '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8"/></svg>';
 const count = (f) => items.filter(f).length;
 const bigs = [...Object.keys(DATA.order), ...new Set(items.map((i) => i.big).filter((b) => !(b in DATA.order)))];
-document.getElementById('stats').textContent = `${count((i) => i.big !== '__DUPES__')} 个音效 · ${Object.keys(DATA.order).length} 个大类 · `
+const n = (x) => x.toLocaleString('en-US');
+document.getElementById('stats').textContent = `${n(count((i) => i.big !== '__DUPES__'))} 个音效 · ${Object.keys(DATA.order).length} 个大类 · `
   + `拿不准 ${count((i) => i.unsure)} 个 · 重复要删 ${count((i) => i.big === '__DUPES__')} 个`;
 function drawNav() {
   let h = `<button data-big="" class="${view.big === null ? 'on' : ''}">全部<span class="n">${count((i) => i.big !== '__DUPES__')}</span></button>`;
@@ -104,7 +108,8 @@ function drawList() {
     <div class="row"><button class="play ${playing === i.id ? 'on' : ''}" data-id="${i.id}" title="试听">${playing === i.id ? STOP : PLAY}</button>
     <div class="text"><div class="name">${esc(i.name)}</div><div class="from" title="${esc(i.from)}">原来：${esc(i.from)}</div></div>
     ${view.big === null || q ? `<div class="where">${esc(i.big)}${i.small ? ' / ' + esc(i.small) : ''}</div>` : ''}
-    ${i.unsure ? `<div class="unsure" title="${esc(i.note)}">拿不准</div>` : ''}</div>`).join('') : '<div class="empty">没有</div>');
+    ${i.unsure ? `<div class="unsure" title="${esc(i.note)}">拿不准</div>` : ''}</div>`).join('') : '<div class="empty">没有</div>')
+    + (shown.length > 1500 ? `<div class="empty">还有 ${shown.length - 1500} 个没列出来：点左边一个小类，或者搜一下</div>` : '');
 }
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -119,6 +124,10 @@ list.addEventListener('click', (e) => {
   drawList();
 });
 au.addEventListener('ended', () => { playing = null; drawList(); });
+au.addEventListener('error', () => {                     // 服务还是按位置算编号的旧版：换按位置算的编号再试一次
+  const it = items.find((i) => i.id === playing);
+  if (it && !au.src.endsWith(it.alt)) { au.src = BASE + '/audio/' + it.alt; au.play(); }
+});
 document.getElementById('q').addEventListener('input', drawList);
 document.getElementById('only').addEventListener('change', drawList);
 drawNav(); drawList();
@@ -126,15 +135,15 @@ drawNav(); drawList();
 '''
 
 
-def render(plan: dict, base: str = 'http://127.0.0.1:4391') -> str:
-    data = json.dumps(page_data(plan), ensure_ascii=False).replace('</', '<\\/')
+def render(plan: dict, base: str = 'http://127.0.0.1:4391', library: Path | None = None) -> str:
+    data = json.dumps(page_data(plan, library), ensure_ascii=False).replace('</', '<\\/')
     return TEMPLATE.replace('__DUPES__', DUPES).replace('__DATA__', data).replace('__BASE__', json.dumps(base))
 
 
 if __name__ == '__main__':
-    if len(sys.argv) < 3:
+    if len(sys.argv) < 4:
         print(__doc__)
         sys.exit(2)
     plan = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
-    Path(sys.argv[2]).write_text(render(plan, *sys.argv[3:4]), encoding='utf-8')
+    Path(sys.argv[2]).write_text(render(plan, *sys.argv[4:5], library=Path(sys.argv[3])), encoding='utf-8')
     print(f'写好了：{sys.argv[2]}')

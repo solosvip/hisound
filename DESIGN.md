@@ -223,6 +223,17 @@ components:
     backgroundColor: "{colors.surface-container}"
     textColor: "{colors.on-surface}"
     typography: "{typography.label-lg}"
+  nav-item-open:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface}"
+  nav-subitem:
+    backgroundColor: "{colors.surface-container-low}"
+    textColor: "{colors.on-surface-variant}"
+    typography: "{typography.label-lg}"
+    rounded: "{rounded.full}"
+    height: "{spacing.control-height}"
+  nav-subitem-guide:
+    backgroundColor: "{colors.outline-strong}"
   page-title:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface}"
@@ -698,6 +709,13 @@ components:
   skeleton:
     backgroundColor: "{colors.surface-container-high}"
     rounded: "{rounded.xs}"
+  reading-progress:
+    backgroundColor: "{colors.surface-container-high}"
+    rounded: "{rounded.full}"
+    height: "{spacing.xs}"
+    width: 240px
+  reading-progress-bar:
+    backgroundColor: "{colors.primary}"
 ---
 
 # hiSound 设计规范：白昼
@@ -850,10 +868,18 @@ components:
   左边 40 见方的黑底圆角方块里 20 的白色文件夹（`settings-folder-icon`、`settings-folder-glyph`，带封面那样的浅阴影），
   中间文件夹名（`settings-folder-name`，13 号半粗）和它在哪（`settings-folder-path`，12 号灰字，家目录写成 ~，太长省略），
   右边两颗胶囊按钮「在访达中显示」「更换…」（`chip`，隔 4）。卡下两行灰字（`settings-hint`，一句一行）说这个文件夹管什么、换了会怎样。
-  以后加设置项，照这一段往下排。
+  下面一段「音效库」（规格-06），和曲库那段一个样子，两段之间隔 24。以后加设置项，照这一段往下排。
 - **拖文件进窗口（`import-drop`）**：从访达拖音频文件到 hiSound 窗口任何地方，整个窗口盖一层纸色（92% 不透明），
   中间一块 480×240 的白卡（`import-drop-target`，2 粗的浅灰虚线），和添加音乐框的落点一个样子：黑方块里白色箭头，
   「松手添加到曲库」（15 号半粗），下面一行小字。从列表里拖歌不出这层。
+- **音效的分类（`nav-subitem`）**：音效那边左边栏「分类」下按分类表的先后列出大类（`nav-item`，文件夹图标、名字、个数）。
+  点一个大类：看这一类全部（大类那一行是黑底的 `nav-item-active`），并在下面展开它的小类，别的大类收起。
+  小类一行 32 高（`nav-subitem`），没有图标，字和大类的名字左边对齐；小类这一列左边有一条竖的细线（`nav-subitem-guide`，在大类图标的正中），
+  黑底只盖住细线右边。点了小类，小类那一行黑底，大类那一行字变深（`nav-item-open`）表示「在这一类里面」。
+  「待整理」有音效时放在最下面，和上面隔开 8，图标是收件盘。
+- **读音效库的进度（`reading-progress`）**：第一次读几千个音效要一会儿，音效列表的位置先显示和空列表同一个样子的宋体标题「正在读音效库」，
+  下面一行灰字「读了 1,234 个，一共 5,309 个 · 以后打开就快了」，再下面一条 240 宽、4 高的胶囊进度条（浅灰底、朱红的读过的部分，
+  `reading-progress-bar`，宽度变化时滑过去）。读完直接换成列表。
 - **右键菜单**：和排序菜单是同一个零件（`menu`），跟着鼠标出现。危险的一项（永久删除）用 `menu-item-danger` 的红字，和上面几项之间隔一条细线。
 
 ## Do's and Don'ts

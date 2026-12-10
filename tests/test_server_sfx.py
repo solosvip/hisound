@@ -1,5 +1,5 @@
-"""音效库的接口（工单-021）：用临时曲库和临时音效库（本机设置 sfxLibrary）真的起服务，用 HTTP 去问。
-音效的列表、试听（能只要一段）、波形、星标和歌共用一张表、永久删除只删那一个文件；写接口照样只认这一页。"""
+"""音效库的接口（工单-021、026、029）：用临时曲库和临时音效库（本机设置 sfxLibrary）真的起服务，用 HTTP 去问。
+音效的列表（带分类表）、试听（能只要一段）、波形、星标和歌共用一张表、永久删除只删那一个文件、换音效库；写接口照样只认这一页。"""
 import json
 import shutil
 import unittest
@@ -30,9 +30,10 @@ class SfxServerTest(RunningServer):
     def test_lists_the_effects_with_their_category_and_length(self):
         got = self.effects()
         self.assertEqual((got['folder'].endswith('/我的音效'), got['exists']), (True, True))     # 在家目录里的写成 ~ 开头
-        self.assertEqual(sorted((e['name'], e['category'], e['dur'], e['file']) for e in got['effects']),
-                         [('叮', '未分类', 1.2, '叮.wav'), ('嗖', '转场', 0.8, '嗖.wav')])
+        self.assertEqual(sorted((e['name'], e['category'], e['sub'], e['dur'], e['file']) for e in got['effects']),
+                         [('叮', '未分类', '', 1.2, '叮.wav'), ('嗖', '转场', '', 0.8, '嗖.wav')])
         self.assertTrue(all(not k.startswith('_') for e in got['effects'] for k in e), '不把本机路径交给页面')
+        self.assertEqual((list(got['order'])[0], got['order']['拟声'][6], got['inbox']), ('转场', '工具', '待整理'), '分类表给页面排左边栏')
 
     def test_an_effect_plays_from_any_point(self):
         fx = self.fx('嗖')
@@ -98,13 +99,34 @@ class SfxServerTest(RunningServer):
         self.assertNotEqual(self.call('GET', f'/api/peaks/{self.fx("嗖")["id"]}')[0], 404, '找得到这个音效（没有 ffmpeg 时解不出波形，但不是找不到）')
 
 
+    def test_the_settings_dialog_can_switch_to_another_effects_folder_and_back(self):
+        other = self.tmp / '别的音效'
+        make_wav(other / '打击' / '咚.wav', 0.3)
+        for bad in ({'folder': str(self.tmp / '没有这个')}, {'folder': 'relative/path'}, {'folder': str(self.lib)}, {}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.call('POST', '/api/sfx/folder', bad, {'Origin': self.origin})[0], 400)
+        self.assertEqual(self.call('POST', '/api/sfx/folder', {'folder': str(other)}, {'Origin': 'http://evil.example'})[0], 403)
+        code, _, data = self.call('POST', '/api/sfx/folder', {'folder': str(other)}, {'Origin': self.origin})
+        self.assertEqual((code, json.loads(data)['folder'].endswith('/别的音效')), (200, True))
+        self.assertEqual([e['name'] for e in self.effects()['effects']], ['咚'], '马上换过去，不用重启')
+        saved = json.loads((self.tmp / 'data' / 'settings.json').read_text(encoding='utf-8'))
+        self.assertTrue(saved['sfxLibrary'].endswith('/别的音效'), '记进本机设置，下次启动还是它')
+        self.call('POST', '/api/sfx/folder', {'folder': str(self.sfx)}, {'Origin': self.origin})
+        self.assertIn('嗖', [e['name'] for e in self.effects()['effects']])
+        self.assertTrue((other / '打击' / '咚.wav').is_file(), '两个文件夹里的东西都不动')
+
+    def test_revealing_the_effects_folder_needs_this_page_as_origin(self):
+        self.assertEqual(self.call('POST', '/api/sfx/reveal-folder', {}, {'Origin': 'http://evil.example'})[0], 403)
+
+
 class NoSfxFolderTest(RunningServer):
     def test_without_the_folder_the_list_is_empty_and_nothing_is_created(self):
         code, _, data = self.call('GET', '/api/sfx')
         got = json.loads(data)
         self.assertEqual((code, got['exists'], got['effects']), (200, False, []))
-        self.assertTrue(got['folder'].endswith('音效库'), '默认是曲库旁边的「音效库」')
-        self.assertFalse((self.tmp / '音效库').exists())
+        self.assertTrue(got['folder'].endswith('/音效'), '默认是曲库旁边的「音效」（规格-06）')
+        self.assertFalse((self.tmp / '音效').exists())
+        self.assertEqual(json.loads(self.call('GET', '/api/settings')[2])['sfxLibrary'], got['folder'], '设置框也写这个位置')
 
 
 if __name__ == '__main__':

@@ -76,6 +76,18 @@ button:disabled { cursor: default; }
 .nav-item-input input { flex: 1; min-width: 0; height: 100%; outline: none; font: var(--nav-item-input-font);
   letter-spacing: var(--nav-item-input-letter-spacing); }
 .nav-item-input input::placeholder { color: var(--color-on-surface-subtle); }
+
+/* 音效的分类（规格-06）：点开的大类下面是它的小类。小类的字和大类的名字左边对齐；左边一条竖的细线在大类图标的正中，黑底只盖细线右边 */
+.nav-item.is-open { color: var(--nav-item-open-color); }
+.nav-item.is-inbox { margin-top: var(--spacing-sm); }
+.nav-subitems { position: relative; display: flex; flex-direction: column; }
+.nav-subitems::before { content: ''; position: absolute; top: var(--spacing-xs); bottom: var(--spacing-xs); width: 1px;
+  left: calc(var(--spacing-sm) + var(--spacing-xs) + var(--spacing-icon-md) / 2); background: var(--nav-subitem-guide-background); }
+.nav-item.nav-subitem { flex: none; height: var(--nav-subitem-height); margin-left: calc(var(--spacing-xl) + var(--spacing-xs));
+  padding-left: var(--spacing-md); border-radius: var(--nav-subitem-rounded); color: var(--nav-subitem-color);
+  font: var(--nav-subitem-font); letter-spacing: var(--nav-subitem-letter-spacing); }
+.nav-item.nav-subitem:hover { color: var(--color-on-surface); }
+.nav-item.nav-subitem.is-active { color: var(--nav-item-active-color); }
 /* 圆点 8 加左右各 4，正好和导航图标一样占 16 宽，字左边对齐 */
 .mood-dot { flex: none; width: var(--mood-dot-size); height: var(--mood-dot-size); margin: 0 var(--spacing-xs); border-radius: var(--mood-dot-rounded);
   box-shadow: inset 0 0 0 1px var(--color-outline); }
@@ -381,6 +393,12 @@ button:disabled { cursor: default; }
   padding: var(--empty-state-padding) var(--spacing-xl); text-align: center; }
 .empty-state-title { font: var(--empty-state-font); letter-spacing: var(--empty-state-letter-spacing); color: var(--empty-state-color); }
 .empty-state-detail { font: var(--empty-state-detail-font); color: var(--empty-state-detail-color); }
+/* 第一次读音效库的进度（工单-028）：和空列表同一个样子，下面多一条进度 */
+.empty-state.is-reading .empty-state-detail { font-variant-numeric: tabular-nums; }
+.reading-progress { width: var(--reading-progress-width); height: var(--reading-progress-height); margin-top: var(--spacing-md); overflow: hidden;
+  border-radius: var(--reading-progress-rounded); background: var(--reading-progress-background); }
+.reading-progress-bar { height: 100%; border-radius: inherit; background: var(--reading-progress-bar-background);
+  transition: width var(--motion-state-change); }
 .error-message { display: flex; align-items: center; gap: var(--spacing-sm); min-height: var(--spacing-control-height);
   padding: var(--spacing-xs) var(--spacing-xs) var(--spacing-xs) var(--spacing-md); border-radius: var(--error-message-rounded);
   background: var(--error-message-background); color: var(--error-message-color); font: var(--error-message-font); }

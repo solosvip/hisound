@@ -1,8 +1,8 @@
 /* 列表的算法（web/app/library.js）：不碰页面，直接调。 */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { categoryCounts, counts, durationLabel, effectItem, indexDigits, isRecent, matches, RECENT_DAYS, sfxDurationLabel, SORTS, UNSORTED,
-  visibleSongs } from '../../web/app/library.js';
+import { categoryTree, counts, durationLabel, effectItem, INBOX, indexDigits, isRecent, matches, RECENT_DAYS, sfxDurationLabel, SFX_SORTS, SORTS,
+  UNSORTED, visibleSongs } from '../../web/app/library.js';
 
 const at = (y, mo, d, h = 12) => new Date(y, mo - 1, d, h).getTime() / 1000;          // 本地时间 → 秒
 const song = (title, artist, added, extra = {}) => ({ id: title, title, artist, added, dur: 100, moods: [], ...extra });
@@ -99,26 +99,44 @@ describe('每首显示的文字', () => {
   });
 });
 
-describe('音效（规格-04）', () => {
-  const fx = (name, category, dur) => effectItem({ id: `fx-${name}`, name, category, dur, added: 0, file: `${name}.wav`, size: 1 });
-  const EFFECTS = [fx('嗖', '转场', 0.8), fx('上升', '转场', 3), fx('雨声', '环境', 12.4), fx('叮', UNSORTED, 1.2)];
+describe('音效（规格-04、规格-06）', () => {
+  const LIB = { order: { 转场: ['快速嗖', '上升'], 环境: ['城市街道', '水'] }, inbox: INBOX };
+  const fx = (name, category, dur, sub = '', path = [category, sub].filter(Boolean).join('/')) => effectItem(
+    { id: `fx-${name}`, name, category, sub, path, dur, added: 0, file: `${name}.wav`, size: 1 }, LIB);
+  const EFFECTS = [fx('嗖', '转场', 0.8, '快速嗖'), fx('上升', '转场', 3, '上升'), fx('雨声', '环境', 12.4, '水', '环境/水/下雨天'),
+    fx('叮', UNSORTED, 1.2), fx('新来的', INBOX, 2), fx('哈哈', '自己加的', 1, '乱七八糟'), fx('车流', '环境', 5, '城市街道'), fx('嗖嗖', '转场', 0.5)];
   const names = (list) => list.map((x) => x.name);
+  const show = (opts) => names(visibleSongs(EFFECTS, { view: { type: 'all' }, query: '', sort: 'title', stars: {}, sorts: SFX_SORTS, ...opts }));
 
-  test('分类视图只看这一类；搜索名字和分类都算', () => {
-    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'category', id: '转场' }, query: '', sort: 'title', stars: {} })), ['上升', '嗖']);
-    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'all' }, query: '环境', sort: 'title', stars: {} })), ['雨声']);
-    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'star' }, query: '', sort: 'title', stars: { 'fx-叮': 1 } })), ['叮']);
+  test('第二行写「大类 · 小类」，直接放在大类里的只写大类', () => {
+    assert.equal(EFFECTS[0].artist, '转场 · 快速嗖');
+    assert.equal(EFFECTS[7].artist, '转场');
   });
 
-  test('按时长排长的在前，按分类排同一类挨着', () => {
-    assert.deepEqual(names(visibleSongs(EFFECTS, { view: { type: 'all' }, query: '', sort: 'dur', stars: {} })), ['雨声', '上升', '叮', '嗖']);
-    const byCategory = visibleSongs(EFFECTS, { view: { type: 'all' }, query: '', sort: 'artist', stars: {} }).map((x) => x.category);
-    assert.deepEqual(byCategory.filter((c, i) => c !== byCategory[i - 1]).length, 3, '每一类只出现一段');
+  test('点大类看这一类全部，点小类只看这个小类', () => {
+    assert.deepEqual(show({ view: { type: 'category', id: '转场' } }), ['上升', '嗖', '嗖嗖']);
+    assert.deepEqual(show({ view: { type: 'category', id: '转场', sub: '快速嗖' } }), ['嗖']);
+    assert.deepEqual(show({ view: { type: 'star' }, stars: { 'fx-叮': 1 } }), ['叮']);
   });
 
-  test('左边栏的分类和个数：按名字排，「未分类」最后', () => {
-    assert.deepEqual(categoryCounts(EFFECTS), [{ name: '环境', count: 1 }, { name: '转场', count: 2 }, { name: UNSORTED, count: 1 }]);
-    assert.deepEqual(categoryCounts([]), []);
+  test('搜索也搜分类和所在的文件夹', () => {
+    assert.deepEqual(show({ query: '环境' }), ['车流', '雨声']);
+    assert.deepEqual(show({ query: '城市街道' }), ['车流'], '小类名');
+    assert.deepEqual(show({ query: '下雨天' }), ['雨声'], '更深一层的文件夹名');
+  });
+
+  test('按分类排：按分类表的先后，表外的在后面，未分类、待整理最后；直接放在大类里的排在这一类的小类后面', () => {
+    assert.deepEqual(show({ sort: 'artist' }), ['嗖', '上升', '嗖嗖', '车流', '雨声', '哈哈', '叮', '新来的']);
+    assert.deepEqual(show({ sort: 'dur' }), ['雨声', '车流', '上升', '新来的', '叮', '哈哈', '嗖', '嗖嗖'], '按时长排还是长的在前');
+  });
+
+  test('左边栏的分类：大类按分类表的先后，小类也是；待整理单独标出来放最后', () => {
+    const tree = categoryTree(EFFECTS, LIB);
+    assert.deepEqual(tree.map((b) => [b.name, b.count, b.inbox]),
+      [['转场', 3, false], ['环境', 2, false], ['自己加的', 1, false], [UNSORTED, 1, false], [INBOX, 1, true]]);
+    assert.deepEqual(tree[0].subs, [{ name: '快速嗖', count: 1 }, { name: '上升', count: 1 }], '直接放在大类里的不算小类');
+    assert.deepEqual(tree[1].subs.map((x) => x.name), ['城市街道', '水']);
+    assert.deepEqual(categoryTree([], LIB), []);
   });
 
   test('时长：一分钟以内到 0.1 秒，再长照歌的写法', () => {
