@@ -1,6 +1,7 @@
 /* 在 Mac App 里打开（规格-05）：App 一打开页面就给 <html> 加 is-app、写上窗口最上面那一条的高，留好跟 App 说话的通道（hisound）。
    这里在无头 Chrome 里照样往页面里放这几样（和 app/Sources/hiSound/PageView.swift 放的一样），看页面怎么配合 App：
-   让开最上面那一条；拖歌时告诉 App 拖的是哪几首（App 把原文件拖出去）；拖着自己的歌回到窗口，不当成从访达拖文件进来添加。 */
+   让开最上面那一条；拖歌时告诉 App 拖的是哪几首（App 把原文件拖出去）；拖着自己的歌回到窗口，不当成从访达拖文件进来添加；
+   设置框（左边栏底下的齿轮、菜单「设置…」）：显示曲库，换曲库、在访达中显示交给 App。 */
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
@@ -21,6 +22,8 @@ const IN_APP = `window.__told = [];
   else new MutationObserver((_, watch) => { if (document.documentElement) { watch.disconnect(); mark(); } }).observe(document, { childList: true });`;
 const MOOD = '.app-moods [data-mood]';
 const top = (selector) => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().top`;
+const right = (selector) => `document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().right`;
+const SETTINGS_OPEN = `!!document.querySelector('.settings-dialog')`;
 const overlayShown = `document.querySelector('.import-drop').classList.contains('is-shown')`;
 
 /** 从 from 开始拖歌，拖回窗口里，放到 to 上。App 把拖的东西换成了原文件，所以拖回窗口时页面看到的是文件。
@@ -97,5 +100,36 @@ describe('在 Mac App 里打开', { skip }, () => {
     await page.waitFor(`${count} === '${Number(before || 0) + 1}'`, '放进了这个情绪');
     assert.equal(await page.run(`!!document.querySelector('.import-dialog')`), false, '没打开添加音乐');
     await page.waitFor(fileFromFinder, '放下以后，从访达拖文件进来又会出那一层');
+  });
+
+  test('设置：左边栏底下的齿轮打开设置框，写着现在用的曲库；「更换…」「在访达中显示」交给 App 去做，「完成」关框', async () => {
+    const gear = '.app-sidebar-foot [data-act="settings"]';
+    assert.equal(await page.run(right(gear)), await page.run(right('[data-act="new-mood"]')), '齿轮和上面情绪那一行的「+」在同一列');
+    const { library } = await (await fetch(`${server.url}/api/settings`)).json();
+    await page.run('window.__told = []');
+    await page.click(gear);
+    await page.waitFor(SETTINGS_OPEN, '设置框打开');
+    assert.deepEqual([await page.run(text('.settings-folder-name')), await page.run(text('.settings-folder-path'))], ['lib', library],
+      '文件夹名和它在哪（假曲库在临时文件夹的 lib 里）');
+    await page.click('.settings-dialog [data-act="change"]');
+    await page.click('.settings-dialog [data-act="reveal"]');
+    assert.deepEqual(await page.run('window.__told'), [{ type: 'chooseLibrary' }, { type: 'revealLibrary' }]);
+    await page.click('.settings-dialog [data-act="done"]');
+    await page.waitFor(`!${SETTINGS_OPEN}`, '点「完成」关上');
+  });
+
+  test('设置：菜单「hiSound › 设置…」（App 发来 hisound:settings）也打开它；别的框开着时不打开，免得关掉那边做到一半的事', async () => {
+    const menu = `window.dispatchEvent(new Event('hisound:settings'))`;
+    await page.run(menu);
+    await page.waitFor(SETTINGS_OPEN, '菜单打开设置框');
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('.dialog-scrim')`, 'Esc 关上');
+    await page.click('.app-topbar [data-act="add"]');
+    await page.waitFor(`!!document.querySelector('.import-dialog')`, '添加音乐框开着');
+    await page.run(menu);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(await page.run(`[${SETTINGS_OPEN}, !!document.querySelector('.import-dialog')]`), [false, true]);
+    await page.key('Escape');
+    await page.waitFor(`!document.querySelector('.dialog-scrim')`, '关上添加音乐框');
   });
 });

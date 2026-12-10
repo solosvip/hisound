@@ -17,8 +17,10 @@ body { background: var(--color-surface); color: var(--color-on-surface); font: v
 .app-sidebar > .app-moods { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .app-moods .nav-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-sidebar-hint { padding: var(--spacing-xs) var(--spacing-sm); font: var(--font-body-sm); color: var(--color-on-surface-subtle); }
-.app-sidebar-foot { margin-top: auto; padding: var(--spacing-sm); font: var(--font-body-sm); color: var(--color-on-surface-subtle);
-  font-variant-numeric: tabular-nums; }
+.app-sidebar-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding: var(--spacing-sm);
+  font: var(--font-body-sm); color: var(--color-on-surface-subtle); font-variant-numeric: tabular-nums; }
+/* Mac App 里总量右边的齿轮（设置）：和上面情绪那一行的「+」在同一列；上下伸出去的不算高，这一行还是 32 高 */
+.app-sidebar-foot .icon-button { margin: calc((var(--spacing-icon-md) - var(--icon-button-size)) / 2); margin-left: auto; }
 
 /* 右边：顶栏，下面是音乐的列表或音效的列表（同一时间只显示一块），最下面是比较区（音效那边是一条不占高的底边，给提示条定位） */
 .app-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }

@@ -174,6 +174,12 @@ class ServerTest(RunningServer):
             with self.subTest(path=path):
                 self.assertEqual(self.call('GET', path)[0], 404)
 
+    def test_settings_say_which_library_is_open(self):
+        """App 的设置框（规格-05）显示现在用的曲库：家目录里的写成 ~ 开头，别的照原样。"""
+        code, _, data = self.call('GET', '/api/settings')
+        self.assertEqual(code, 200)
+        self.assertEqual(Path(json.loads(data)['library']).expanduser().resolve(), self.lib.resolve())
+
     def test_wrong_host_is_rejected(self):
         self.assertEqual(self.call('GET', '/api/songs', headers={'Host': f'evil.example:{self.port}'})[0], 403)
 

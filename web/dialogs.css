@@ -129,6 +129,26 @@
 .import-drop.is-shown .import-drop-target { transform: none; }
 .import-drop-target b { font: var(--import-drop-target-font); letter-spacing: var(--import-drop-target-letter-spacing); }
 
+/* ===== 设置框（Mac App 里才有）：宋体标题，下面一段一项。曲库这一项：小字标签，一张白卡（黑方块里一个文件夹、
+   文件夹名和位置两行、右边「在访达中显示」和「更换…」），卡下一句灰字说换了会怎样 ===== */
+.settings-dialog { width: var(--settings-dialog-width); }
+.settings-section { display: flex; flex-direction: column; gap: var(--spacing-sm); margin-top: var(--spacing-lg); }
+.settings-label { font: var(--settings-label-font); letter-spacing: var(--settings-label-letter-spacing); color: var(--settings-label-color); }
+.settings-folder { display: flex; align-items: center; gap: var(--spacing-md); height: var(--settings-folder-height); padding: 0 var(--spacing-md);
+  border-radius: var(--settings-folder-rounded); background: var(--settings-folder-background); box-shadow: inset 0 0 0 1px var(--color-outline-strong); }
+.settings-folder-icon { flex: none; display: grid; place-items: center; width: var(--settings-folder-icon-size); height: var(--settings-folder-icon-size);
+  border-radius: var(--settings-folder-icon-rounded); background: var(--settings-folder-icon-background); color: var(--settings-folder-icon-color);
+  box-shadow: var(--shadow-cover); }
+.settings-folder-icon .icon { width: var(--settings-folder-glyph-size); height: var(--settings-folder-glyph-size); }
+.settings-folder-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.settings-folder-name, .settings-folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-folder-name { font: var(--settings-folder-name-font); letter-spacing: var(--settings-folder-name-letter-spacing);
+  color: var(--settings-folder-name-color); }
+.settings-folder-path { font: var(--settings-folder-path-font); letter-spacing: var(--settings-folder-path-letter-spacing);
+  color: var(--settings-folder-path-color); }
+.settings-folder .chip + .chip { margin-left: calc(var(--spacing-md) * -1 + var(--spacing-xs)); }   /* 两个按钮挨近一点（隔 4），和文字隔开 */
+.settings-hint { margin: 0; font: var(--settings-hint-font); letter-spacing: var(--settings-hint-letter-spacing); color: var(--settings-hint-color); }
+
 /* ===== 输入框：上面一行小字标签，下面一条胶囊框；聚焦时和搜索框一样描朱红 ===== */
 .text-field { display: flex; flex-direction: column; gap: var(--spacing-xs); }
 .text-field-label { font: var(--text-field-label-font); letter-spacing: var(--text-field-label-letter-spacing); color: var(--text-field-label-color); }

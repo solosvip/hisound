@@ -1,6 +1,7 @@
 import AppKit
 
 /// 菜单栏。「编辑」一栏不能少：没有它，网页里的输入框按 ⌘C、⌘V、⌘A 没反应。
+/// 曲库在哪、换曲库都在「设置…」（⌘,）打开的设置框里，以后的设置项也放那里，不往菜单里加。
 /// ⌘F、/、数字键、空格这些快捷键是网页自己管的，菜单里不占。
 enum MainMenu {
     static func build() -> NSMenu {
@@ -8,8 +9,7 @@ enum MainMenu {
         bar.addItem(menu("hiSound", [
             item("关于 hiSound", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
-            item("换曲库文件夹…", #selector(AppDelegate.chooseLibrary(_:))),
-            item("在访达中显示曲库", #selector(AppDelegate.revealLibrary(_:))),
+            item("设置…", #selector(AppDelegate.openSettings(_:)), ","),
             item("看服务日志", #selector(AppDelegate.openServerLog(_:))),
             .separator(),
             item("隐藏 hiSound", #selector(NSApplication.hide(_:)), "h"),
