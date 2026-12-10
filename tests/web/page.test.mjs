@@ -60,7 +60,7 @@ describe('新页面：全部歌曲', { skip }, () => {
   test('切到音效：还没有音效库时说明该放在哪；切回来列表还在；重开页面记得上次看的是哪个', async () => {
     await page.click('[data-mode="sfx"]');
     await page.waitFor(`document.querySelector('#sfx:not([hidden]) .empty-state-title')?.textContent === '还没有音效库'`, '说明音效库不在');
-    assert.match(await page.run(`document.querySelector('#sfx .empty-state-detail').textContent`), /音效库」，把音效放进去/);
+    assert.match(await page.run(`document.querySelector('#sfx .empty-state-detail').textContent`), /\/音效」，把音效放进去（按大类、小类分好文件夹）/, '默认是曲库旁边的「音效」');
     assert.equal(await page.run(`document.querySelector('#list').hidden`), true);
     assert.equal(await page.run(`document.querySelector('h1').textContent`), '全部音效');
     assert.equal(await page.run(`document.querySelector('[data-mode="sfx"]').getAttribute('aria-selected')`), 'true');
