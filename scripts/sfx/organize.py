@@ -62,13 +62,14 @@ def check_rows(rows: list[dict], listed: list[str] | None = None) -> list[tuple[
         if '_坏行' in r:
             problems.append((r['_来自'], '这一行不是 JSON'))
             continue
+        if '原位置' in r:                                          # 缺别的字段的行也算「表里有」，清单对得上对不上照样查
+            if r['原位置'] in seen:
+                problems.append((where, '同一个文件出现了两次'))
+            seen.add(r['原位置'])
         missing = [k for k in NEEDED if k not in r]
         if missing:
             problems.append((where, '少了 ' + '、'.join(missing)))
             continue
-        if r['原位置'] in seen:
-            problems.append((where, '同一个文件出现了两次'))
-        seen.add(r['原位置'])
         if not in_taxonomy(r['大类'], r['小类']):
             problems.append((where, f'分类「{r["大类"]}/{r["小类"]}」不在分类表里'))
         if not isinstance(r['拿不准'], bool):
