@@ -28,8 +28,8 @@ MAX_LEN, MAX_LEN_MUSIC = 20, 32                                     # 名字最�
 
 BAD_CHARS = set('/\\:*?"<>|、，,()（）[]【】{}_')
 BAD_WORDS = re.compile(r'fcp|taobao|mpgzs|www\.|\.com|b00m|3ds\d|更新', re.I)
-VERSION_MARK = re.compile(r'(?<![A-Za-z0-9])(v\d+|hi|lo|[24]\.0)(?![A-Za-z0-9])', re.I)
-VERSION_MARK_MUSIC = re.compile(r'(?<![A-Za-z0-9])v\d+(?![A-Za-z0-9])', re.I)
+VERSION_MARK = re.compile(r'(?<![A-Za-z0-9])(v\d+|hi|lo|[24]\.0)(?![A-Za-z0-9\u4e00-\u9fff])', re.I)   # 后面紧跟中文的是型号（V6引擎），不算
+VERSION_MARK_MUSIC = re.compile(r'(?<![A-Za-z0-9])v\d+(?![A-Za-z0-9\u4e00-\u9fff])', re.I)
 TRAILING_NUMBER = re.compile(r'\s\d{1,3}$')                         # 「笑声 16」：序号由程序加，起名时不加
 EXTENSION = re.compile(r'\.(m4a|mp3|wav|aac|flac|aiff?)$', re.I)
 CJK = re.compile(r'[一-鿿]')
@@ -71,7 +71,7 @@ def name_problems(name: str, big: str) -> list[str]:
         problems.append('带了店铺、素材包或「更新」这类字样')
     if (VERSION_MARK_MUSIC if big == MUSIC else VERSION_MARK).search(name):      # 配乐曲名里的 Hi、Lo（如 Lo-Fi）是原名，不拦
         problems.append('带了 V1、Hi、Lo、4.0 这类版本或声道记号')
-    if TRAILING_NUMBER.search(name):
+    if big != MUSIC and TRAILING_NUMBER.search(name):                         # 配乐曲名末尾的数是原名（Lucky 13）
         problems.append('末尾带了序号（序号由程序加）')
     if EXTENSION.search(name):
         problems.append('带了扩展名')

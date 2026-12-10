@@ -19,7 +19,8 @@ from sfx_standard import INBOX, TAXONOMY, category_rank, name_problems  # noqa: 
 class NameRuleTest(unittest.TestCase):
     def test_good_names_pass(self):
         for name, big in [('湖水 拍岸 近处', '环境'), ('金属链条 掉落', '打击'), ('AK47 单发', '拟声'), ('笑声', '综艺'),
-                          ('Blind Ambition 30秒版', '配乐'), ('Thunder Struck', '配乐'), ("Jardin D'Amour", '配乐'), ('Lo-Fi Morning', '配乐')]:
+                          ('Blind Ambition 30秒版', '配乐'), ('Thunder Struck', '配乐'), ("Jardin D'Amour", '配乐'), ('Lo-Fi Morning', '配乐'),
+                          ('Lucky 13', '配乐'), ('V6引擎点火', '交通')]:
             self.assertEqual(name_problems(name, big), [], name)
 
     def test_bad_names_are_caught(self):
