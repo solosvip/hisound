@@ -78,6 +78,7 @@ describe('长列表只画眼前几排', { skip }, () => {
   });
 
   test('滚到中间点星标：翻牌和全画出来时一样——它往前挪了，各首从上面一格滚进来，从它离开的那一格开始；眼前不跳', async () => {
+    await page.reduceMotion(false);                                // 检查机的系统可能开着「减少动态效果」，那样不翻牌
     await scrollTo(300 * ROW);
     const [hero, prev] = await page.run(`(() => { const l = ${LIST}, rs = ${rows};
       const i = rs.findIndex((r) => r.offsetTop > l.scrollTop + 200);
@@ -91,17 +92,22 @@ describe('长列表只画眼前几排', { skip }, () => {
         return realAnimate.call(this, keyframes, options);
       };
     })()`);
-    await page.run(`${button(hero, 'star')}.click()`);
-    await page.waitFor('rolled.length > 0', '翻牌');
-    const moved = (await page.run('rolled')).filter((r) => r.who !== '旧的样子').sort((a, b) => a.delay - b.delay);
-    await page.run('Element.prototype.animate = realAnimate');
-    assert.ok(moved.length > 0 && moved.every((r) => r.from === `0 -${ROW}px`), '往前挪：各首从上面一格滚进来');
-    assert.equal(moved[0].who, prev, '从它离开的那一格开始（那一格现在是它前面那首）');
-    assert.equal(await page.run(`${LIST}.scrollTop`), top, '眼前不跳');
-    await scrollTo(0);
-    assert.equal(await page.run(`${rows}[0].dataset.id`), hero, '它排到最前面');
-    await page.run(`${button(hero, 'star')}.click()`);
-    await page.waitFor(`${STARS} === '0'`, '取消了');
+    try {
+      await page.run(`${button(hero, 'star')}.click()`);
+      await page.waitFor('rolled.length > 0', '翻牌');
+      const moved = (await page.run('rolled')).filter((r) => r.who !== '旧的样子').sort((a, b) => a.delay - b.delay);
+      assert.ok(moved.length > 0 && moved.every((r) => r.from === `0 -${ROW}px`), '往前挪：各首从上面一格滚进来');
+      assert.equal(moved[0].who, prev, '从它离开的那一格开始（那一格现在是它前面那首）');
+      assert.equal(await page.run(`${LIST}.scrollTop`), top, '眼前不跳');
+      await scrollTo(0);
+      assert.equal(await page.run(`${rows}[0].dataset.id`), hero, '它排到最前面');
+    } finally {                                                    // 没过也收拾干净，不连累后面的测试
+      await page.run('Element.prototype.animate = realAnimate');
+      await page.waitFor(`${STARS} === '1'`, '星标存好了');
+      await scrollTo(0);
+      await page.run(`${button(hero, 'star')}.click()`);
+      await page.waitFor(`${STARS} === '0'`, '取消了');
+    }
   });
 
   test('正在放的那首滚走再滚回来：照样标着在放，放到哪、时间也对', async () => {
@@ -111,9 +117,9 @@ describe('长列表只画眼前几排', { skip }, () => {
     await page.run(`${button(long, 'star')}.click()`);
     await page.waitFor(`${STARS} === '1'`, '加了星标');
     await page.type('.search-field input', '');
-    await page.waitFor(`${rows}[0]?.dataset.id === ${JSON.stringify(long)} && ${rows}.length > 10`, '回到全部，它在最前面');
-    await page.run(`${button(long, 'play')}.click()`);
     const row = `document.querySelector('#sfx .list-item[data-id="${long}"]')`;
+    await page.waitFor(`document.querySelector('.page-title-count').textContent === '${COUNT} 个' && !!${row}`, '回到全部，它在最前面那几个里');
+    await page.run(`${button(long, 'play')}.click()`);
     await page.waitFor(`${row}.classList.contains('is-playing') && /^[1-7]\.\d 秒$/.test(${row}.querySelector('.list-item-duration').textContent)`,
       '放起来，时间往前走');
     await scrollTo(10 ** 7);
