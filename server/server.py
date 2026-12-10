@@ -6,7 +6,7 @@
 换封面不写曲库：记在封面池的分配记录里（工单-018）。
 本机设置在 data/settings.json（不进仓库，改了要重启服务）：{"coverPool": "<图片文件夹>"} 打开封面池，见 server/cover_pool.py；
 "jianyingMusic": "<文件夹>" 换添加音乐框里「剪映缓存」去哪找；
-"sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效」，只读，见 server/sfx_library.py）。
+"sfxLibrary": "<文件夹>" 换音效库的位置（默认是曲库旁边的「音效」，只读，见 server/sfx_library.py；App 的设置框里能换，换了马上生效）。
 用法：python3 -I server/server.py <曲库目录>      （也可以用环境变量 HISOUND_LIBRARY 指定）
 然后用浏览器打开 http://127.0.0.1:4391/"""
 import json
@@ -30,6 +30,7 @@ from local_settings import LocalSettings  # noqa: E402
 from media_cache import MediaCache  # noqa: E402
 from moods import MoodBook, handle as mood_action  # noqa: E402
 from recognizer import pick as pick_recognizer  # noqa: E402
+from sfx_folder import sfx_folder_action  # noqa: E402
 from sfx_library import PREFIX as SFX_PREFIX, SfxLibrary, public as public_sfx  # noqa: E402
 from sfx_standard import INBOX, TAXONOMY  # noqa: E402
 from song_archive import HOW_MANUAL  # noqa: E402
@@ -52,7 +53,7 @@ MAX_BODY = 16 * 1024
 MAX_IMAGE = 30 * 1024 * 1024                                        # 换封面时传来的图片最大 30 MB（工单-018）
 WRITES = ('/api/star', '/api/reveal', '/api/delete', '/api/moods', '/api/details', '/api/details/restore',
           '/api/cover/shuffle', '/api/cover/upload', '/api/cover/set', '/api/import/upload', '/api/import/jianying', '/api/import/add',
-          '/api/import/clear')
+          '/api/import/clear', '/api/sfx/folder', '/api/sfx/reveal-folder')
 _state_lock = threading.Lock()
 
 
@@ -324,7 +325,7 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
             ids = parse_qs(self.path.partition('?')[2]).get('id', [])[:200]           # 也说曲库在哪：App 接上终端里开的服务时靠它认出是 hiSound、知道曲库
             return self._json(200, {'library': str(LIB), 'paths': {i: str(t['_audio']) for i in ids if (t := track(i))}})
         if path == '/api/settings':                                 # App 的设置框（规格-05）：现在用的曲库在哪（家目录写成 ~）
-            return self._json(200, {'library': shown_path(LIB)})
+            return self._json(200, {'library': shown_path(LIB), 'sfxLibrary': shown_path(SFX.folder)})
         if path.startswith('/api/details/'):
             song = songs_cached().get(unquote(path[len('/api/details/'):]))
             if not song:
@@ -395,6 +396,8 @@ class Handler(FileReplies, BaseHTTPRequestHandler):
             return self._json(*mood_action(MOODS, body, songs_cached()))
         if path.startswith('/api/import/'):
             return self._json(*import_action(IMPORTER, path, body, refresh=lambda: songs_cached(force=True)))
+        if path.startswith('/api/sfx/'):
+            return self._json(*sfx_folder_action(path, body, SFX, LIB, SETTINGS, shown_path))
         raw_ids = body.get('ids') if isinstance(body.get('ids'), list) else [body.get('id')]
         known, asked = songs_cached(), [str(i) for i in raw_ids[:200]]
         effects = any(i.startswith(SFX_PREFIX) for i in asked) and path in ('/api/star', '/api/reveal', '/api/delete')

@@ -1,8 +1,11 @@
 /* 在 Mac App 里打开（规格-05）：App 一打开页面就给 <html> 加 is-app、写上窗口最上面那一条的高，留好跟 App 说话的通道（hisound）。
    这里在无头 Chrome 里照样往页面里放这几样（和 app/Sources/hiSound/PageView.swift 放的一样），看页面怎么配合 App：
    让开最上面那一条；拖歌时告诉 App 拖的是哪几首（App 把原文件拖出去）；拖着自己的歌回到窗口，不当成从访达拖文件进来添加；
-   设置框（左边栏底下的齿轮、菜单「设置…」）：显示曲库，换曲库、在访达中显示交给 App。 */
+   设置框（左边栏底下的齿轮、菜单「设置…」）：显示曲库和音效库，换、在访达中显示交给 App（音效库换好由服务马上换过去）。 */
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { openPage, skipWithoutChrome, startServer } from './harness.mjs';
 import { dragData, loaded, rowOf, songId, text } from './selectors.mjs';
@@ -116,6 +119,26 @@ describe('在 Mac App 里打开', { skip }, () => {
     assert.deepEqual(await page.run('window.__told'), [{ type: 'chooseLibrary' }, { type: 'revealLibrary' }]);
     await page.click('.settings-dialog [data-act="done"]');
     await page.waitFor(`!${SETTINGS_OPEN}`, '点「完成」关上');
+  });
+
+  test('设置：下面一段是音效库，默认是曲库旁边的「音效」；「更换…」交给 App 选，App 选好交回来，服务换过去、框里写上新位置', async () => {
+    const { sfxLibrary } = await (await fetch(`${server.url}/api/settings`)).json();
+    const SFX_PART = '.settings-section[data-key="sfxLibrary"]';
+    await page.run('window.__told = []');
+    await page.click('.app-sidebar-foot [data-act="settings"]');
+    await page.waitFor(SETTINGS_OPEN, '设置框打开');
+    assert.deepEqual([await page.run(text(`${SFX_PART} .settings-folder-name`)), await page.run(text(`${SFX_PART} .settings-folder-path`))],
+      ['音效', sfxLibrary]);
+    await page.click(`${SFX_PART} [data-act="change"]`);
+    assert.deepEqual(await page.run('window.__told'), [{ type: 'chooseSfxLibrary' }]);
+    const other = mkdtempSync(join(tmpdir(), 'hisound-sfx-'));         // App 选的：一个确实在的空文件夹
+    const shown = other.startsWith(`${homedir()}/`) ? `~${other.slice(homedir().length)}` : other;   // 家目录写成 ~
+    await page.run(`window.dispatchEvent(new CustomEvent('hisound:sfx-library', { detail: ${JSON.stringify(other)} }))`);
+    await page.waitFor(`document.querySelector('${SFX_PART} .settings-folder-path').textContent === ${JSON.stringify(shown)}`, '框里写上新位置');
+    assert.equal((await (await fetch(`${server.url}/api/settings`)).json()).sfxLibrary, shown, '服务换过去了');
+    await page.click('.settings-dialog [data-act="done"]');
+    await page.waitFor(`!${SETTINGS_OPEN}`, '关上');
+    rmSync(other, { recursive: true, force: true });
   });
 
   test('设置：菜单「hiSound › 设置…」（App 发来 hisound:settings）也打开它；别的框开着时不打开，免得关掉那边做到一半的事', async () => {

@@ -133,6 +133,7 @@
    文件夹名和位置两行、右边「在访达中显示」和「更换…」），卡下一句灰字说换了会怎样 ===== */
 .settings-dialog { width: var(--settings-dialog-width); }
 .settings-section { display: flex; flex-direction: column; gap: var(--spacing-sm); margin-top: var(--spacing-lg); }
+.settings-section + .settings-section { margin-top: var(--spacing-xl); }
 .settings-label { font: var(--settings-label-font); letter-spacing: var(--settings-label-letter-spacing); color: var(--settings-label-color); }
 .settings-folder { display: flex; align-items: center; gap: var(--spacing-md); height: var(--settings-folder-height); padding: 0 var(--spacing-md);
   border-radius: var(--settings-folder-rounded); background: var(--settings-folder-background); box-shadow: inset 0 0 0 1px var(--color-outline-strong); }

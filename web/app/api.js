@@ -30,8 +30,12 @@ const postJson = (url, body) => request(url, { method: 'POST', headers: { 'Conte
 export const loadLibrary = () => getJson('/api/songs');
 /** 音效库（规格-04）：{ folder 在哪, exists 在不在, effects: [{ id, name, category, dur, added, file, size }] }。 */
 export const loadSfx = () => getJson('/api/sfx');
-/** App 的设置框（规格-05）：{ library 现在用的曲库在哪（家目录写成 ~） }。 */
+/** App 的设置框（规格-05）：{ library 现在用的曲库在哪, sfxLibrary 音效库在哪（家目录写成 ~） }。 */
 export const loadSettings = () => getJson('/api/settings');
+/** 换音效库（工单-029）：folder 是 App 选文件夹框给的完整路径。回 { folder }。 */
+export const setSfxFolder = (folder) => postJson('/api/sfx/folder', { folder });
+/** 在访达中显示音效库。 */
+export const revealSfxFolder = () => postJson('/api/sfx/reveal-folder', {});
 
 /** 一首的波形：120 个 0~100 的整数。 */
 export const loadPeaks = (id) => getJson(`/api/peaks/${enc(id)}`);
