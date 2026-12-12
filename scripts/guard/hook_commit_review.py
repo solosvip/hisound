@@ -42,11 +42,8 @@ def questions(config) -> list:
         '这次新写的逻辑，项目里原来有没有类似的实现？你搜了哪些关键词？',
         '有没有直接引用别的模块内部的文件，或者让底层模块反过来依赖上层？',
         '新功能和修的 bug，各对应哪一条测试？没有测试的，说明为什么。',
-        '有没有把密钥、密码、个人信息、本机的完整路径写进代码或数据？',
+        '有没有把密钥、密码、个人信息、正式环境的地址、本机的完整路径写进代码或数据？',
     ]
-
-
-UI_QUESTION = '有没有写死颜色或尺寸（应引用 DESIGN.md 的令牌）？间距是不是在 4px 网格上？'
 
 
 def main() -> None:
@@ -119,9 +116,9 @@ def build_questions(workdir: str, name_status: list) -> str:
         note = '（已删除）' if entry['status'] == 'D' else ''
         note += '' if config.is_source(entry['path']) else '（非源码，不计行数）'
         others.append(f'  {entry["path"]}{note}')
-    asked = questions(config)
+    asked = questions(config) + config.commit_questions
     if any(config.is_ui(entry['path']) for entry in name_status if entry['status'] != 'D'):
-        asked.append(UI_QUESTION)
+        asked.append(config.ui_question)
 
     lines = [f'【{HOOK_NAME}】{os.path.basename(workdir)} 的这次提交先停一下。', '', '本次暂存的源码文件（改前 → 改后）：']
     lines += [f'  {describe_change(change)}' for change in changes] or ['  （没有新增或修改的源码文件）']

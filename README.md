@@ -136,10 +136,10 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
 python3 scripts/check.py
 ```
 
-一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
+一条命令跑全部检查：文件行数、行宽、不该提交的内容（像密钥的字串、忘了删的调试标记、删了留档的规格工单和架构决策）、文档登记、规则文件、会话钩子登记、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
 页面测试（`tests/web/`，要 Node 和 Chrome：用无头 Chrome 打开新页面来测，`tests/web/harness.mjs` 是底座）、Mac App 的编译和 Swift 测试（`app/`，要 Xcode）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
 
-本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
+本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行、像密钥的字串，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
 
 ## 设计规范
 
@@ -153,17 +153,6 @@ python3 scripts/design/build_tokens.py   # 改了 DESIGN.md 之后运行：重�
 - `web/components.css`：公用零件的样子，类名和 DESIGN.md 里的零件名一致，只引用上面的变量；框和框里的零件（确认框、详情框、添加音乐框、输入框、勾选框）在 `web/dialogs.css`。
 - 检查入口会查三件事：`tokens.css` 是不是由最新的 DESIGN.md 生成的；样式里有没有写死的颜色和尺寸（`scripts/design/check_style.py`）；
   Google 官方工具（`@google/design.md`，要联网）查 DESIGN.md 的格式和每个零件的文字对比度（`scripts/design/lint_design.py`）。
-
-## 问答台
-
-开发中要维护者拍板的事、要比的设计方案、要亲手验收的项目，AI 都做成本机网页：
-
-```bash
-python3 scripts/ask/ask.py open <页名>   # 打印本机和手机（Tailscale）地址
-python3 scripts/ask/ask.py wait <页名>   # 等维护者点「交给 AI」，然后打印答案
-```
-
-页面放在 `项目测试文件/交换区/问答台/<页名>/`（不进仓库），写法照 `scripts/ask/example.json`。
 
 ## 隐私
 

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -49,6 +50,7 @@ FIXED_GUARD_VALUES = {
     'shrink_only_from': 500,
     'line_width': 160,
     'exchange_dir': '项目测试文件',
+    'keep_paths': ['docs/adr/', 'docs/规格与工单/'],
 }
 
 
@@ -244,12 +246,34 @@ def make_fake_gh(directory):
     return read_calls
 
 
+# 套件测试用的固定锁约定，和上面假的 GitHub 回答对上。项目把必过检查叫什么、另指了检查流程、锁得更严，
+# 都不该让套件测试报红；只有 test_github_lock 的底线测试读项目自己的约定文件，专门防项目悄悄放松锁。
+FIXED_PROTECTION = {
+    'required_status_checks': {'strict': True, 'checks': [{'context': 'check', 'app_id': 15368}]},
+    'enforce_admins': True,
+    'required_pull_request_reviews': {
+        'dismiss_stale_reviews': False, 'require_code_owner_reviews': False, 'required_approving_review_count': 0,
+    },
+    'restrictions': None, 'required_linear_history': False, 'allow_force_pushes': False, 'allow_deletions': False,
+    'block_creations': False, 'required_conversation_resolution': False, 'lock_branch': False, 'allow_fork_syncing': False,
+}
+FIXED_SETTINGS = {'allow_merge_commit': True, 'allow_squash_merge': False, 'allow_rebase_merge': False, 'delete_branch_on_merge': True}
+
+
+def fixed_contract(config, repo='acme/demo', private=True):
+    """把一份约定换成套件测试用的固定值：保护、仓库设置、检查流程都不随项目"""
+    config = copy.deepcopy(config)
+    config['repo'] = repo
+    config['protection'] = copy.deepcopy(FIXED_PROTECTION)
+    config['repoSettings'] = dict(FIXED_SETTINGS, private=private)
+    config.pop('workflow', None)
+    return config
+
+
 def fill_protection_config(repo_dir, repo='acme/demo', private=True, **top_level):
     """把临时仓库里那份约定文件的占位填上（初始化时会做的事）；top_level 是要一并改的顶层字段，比如 lockMain"""
     path = Path(repo_dir) / 'scripts' / 'github' / 'main-protection.json'
-    config = json.loads(path.read_text(encoding='utf-8'))
-    config['repo'] = repo
-    config['repoSettings']['private'] = private
+    config = fixed_contract(json.loads(path.read_text(encoding='utf-8')), repo, private)
     config.update(top_level)
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding='utf-8')
     return config

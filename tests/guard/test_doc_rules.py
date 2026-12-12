@@ -8,10 +8,53 @@ import os
 import unittest
 
 import guard_config
-from doc_rules import AGENTS_LIMIT, rule_file_problems, unregistered_docs
+from doc_rules import (AGENTS_LIMIT, HOOK_CONFIGS, HOOK_REGISTRY, ancestor_rule_file_problems, hook_problems, hook_scripts,
+                       rule_file_problems, unregistered_docs)
 from .helpers import KIT_ROOT, fixed_guard_config
 
 CONFIG = fixed_guard_config()
+
+
+
+def hook_config(*commands):
+    return json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': c} for c in commands]}]}})
+
+
+class HookRegistryTest(unittest.TestCase):
+    """会话钩子登记（E 段）。防的问题：项目新加的钩子没登记、不记触发日志，复盘时判不了去留；配置写坏了钩子全不生效"""
+
+    def test_kit_hooks_are_all_registered(self):
+        configs = {path: (KIT_ROOT / path).read_text(encoding='utf-8') for path in HOOK_CONFIGS}
+        registry = (KIT_ROOT / HOOK_REGISTRY).read_text(encoding='utf-8')
+
+        def read(script):
+            path = KIT_ROOT / script
+            return path.read_text(encoding='utf-8') if path.is_file() else None
+        self.assertEqual(hook_problems(configs, registry, read), [])
+
+    def test_scripts_in_project_are_found_with_any_root_variable(self):
+        text = hook_config('python3 -B "$CLAUDE_PROJECT_DIR/scripts/guard/a.py"', 'r=$(git rev-parse --show-toplevel); node "$r/tools/b.mjs"',
+                           'bash ./scripts/c.sh', 'python3 "$HOME/.claude/d.py"', 'python3 /opt/e.py')
+        self.assertEqual(hook_scripts(text), ['scripts/guard/a.py', 'tools/b.mjs', 'scripts/c.sh'], '项目外的脚本不算')
+
+    def test_each_problem_is_reported(self):
+        configs = {'.claude/settings.json': hook_config('python3 scripts/guard/new.py', 'node tools/log.mjs', 'node tools/quiet.mjs',
+                                                        'python3 scripts/gone.py')}
+        bodies = {'scripts/guard/new.py': 'print("拦下")',
+                  'tools/log.mjs': 'append("docs/agents/钩子触发日志.log"); say("…在 docs/agents/钩子登记册.md 本钩子名下追加一行…")',
+                  'tools/quiet.mjs': 'say("拦下")'}
+        registry = '## 新钩子\n接 `scripts/guard/new.py`\n## 日志\n`tools/log.mjs`\n## 安静\n`tools/quiet.mjs`'
+        problems = '\n'.join(hook_problems(configs, registry, bodies.get))
+        self.assertIn('scripts/guard/new.py：没经 scripts/guard/hook_runtime.py 写', problems)
+        self.assertIn('tools/quiet.mjs：要向 docs/agents/钩子触发日志.log 追加触发记录', problems)
+        self.assertNotIn('tools/log.mjs', problems, '自己记日志、带登记句的非 Python 钩子放行')
+        self.assertIn('scripts/gone.py：会话钩子没在', problems)
+        self.assertIn('scripts/gone.py：会话钩子配置里接了它，文件却不存在', problems)
+
+    def test_broken_config_is_red(self):
+        problems = hook_problems({'.codex/hooks.json': '{"hooks": '}, '', lambda _: None)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('不是合法的 JSON', problems[0])
 
 
 class DocMapTest(unittest.TestCase):
@@ -28,7 +71,8 @@ class DocMapTest(unittest.TestCase):
             with self.subTest(path=path):
                 problems = unregistered_docs([path], CONFIG)
                 self.assertEqual(len(problems), 1)
-                self.assertIn('AGENTS.md D 段文档地图登记', problems[0])
+                self.assertIn('先向用户说明为什么放不下', problems[0])
+                self.assertIn('H 段「文档地图补充」', problems[0])
                 self.assertIn('scripts/guard/guard.json', problems[0])
 
     def test_things_that_are_not_documents(self):
@@ -53,6 +97,14 @@ class RuleFilesTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn('32KB', problems[0])
         self.assertIn('web/AGENTS.md', problems[0])
+
+    def test_parent_folders_are_checked_too(self):
+        """项目外的上级目录里有 CLAUDE.md 一类文件，Claude Code 一样不读 AGENTS.md；仓库里的清单看不到它们"""
+        there = {'/work/CLAUDE.md', '/work/.claude/CLAUDE.md', '/work/team/app/CLAUDE.md', '/CLAUDE.local.md'}
+        problems = ancestor_rule_file_problems('/work/team/app', there.__contains__)
+        self.assertEqual(len(problems), 3, '项目根自己的归仓库清单那一项查，这里只查上级，一直查到最上一层')
+        self.assertTrue(all('先问用户' in problem for problem in problems), '项目外的文件不归 AI 删')
+        self.assertEqual(ancestor_rule_file_problems('/work/team/app', lambda _: False), [])
 
 
 class KitWiringTest(unittest.TestCase):

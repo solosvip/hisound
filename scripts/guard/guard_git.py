@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 
 class GitError(RuntimeError):
@@ -119,3 +120,89 @@ def list_files(cwd, include_ignored: bool = False) -> List[str]:
             seen.add(path)
             result.append(path)
     return result
+
+
+def diff_against(cwd, staged: bool = False, base: str = '', commit: str = '') -> List[str]:
+    """git diff 比的是什么：staged=True 是暂存区对比上一个提交（提交前检查）；commit=提交 是这个提交对比它的
+    上一个提交（CI 逐个提交查；仓库的第一个提交对比空树）；否则是工作区对比 base（没给 base 或找不到这个提交时
+    对比空树，等于全部算新加的）"""
+    if commit:
+        parent = f'{commit}^'
+        return [parent if has_commit(cwd, parent) else empty_tree(cwd), commit]
+    if staged:
+        return ['--cached', 'HEAD' if has_commit(cwd, 'HEAD') else empty_tree(cwd)]
+    return [base if base and has_commit(cwd, base) else empty_tree(cwd)]
+
+
+def added_lines(cwd, staged: bool = False, base: str = '', commit: str = '') -> List[tuple]:
+    """这次加进来的每一行：[(路径, 行号, 内容)]，口径见 diff_against。还没加进 git 的新文件不在里面"""
+    # 前缀写明 a/ b/：用户全局配置里设了 diff.noprefix 或 diff.mnemonicPrefix 时，git 给的前缀会变，路径就认错了
+    diff = run_git(cwd, ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '-M',
+                         '--src-prefix=a/', '--dst-prefix=b/', *diff_against(cwd, staged, base, commit)])
+    return parse_added_lines(diff)
+
+
+def deleted_paths(cwd, staged: bool = False, base: str = '', commit: str = '') -> List[str]:
+    """这次删掉的文件（改名不算删），口径见 diff_against"""
+    output = run_git(cwd, ['diff', '--name-status', '-z', '-M', '--no-color', *diff_against(cwd, staged, base, commit)])
+    return [entry['path'] for entry in parse_name_status(output) if entry['status'] == 'D']
+
+
+def commits_since(cwd, base: str) -> List[Tuple[str, str]]:
+    """base 之后到 HEAD 的提交，从早到晚：[(提交号, 提交说明)]。合并提交不算：它没有自己写的改动，带进来的提交各查各的"""
+    tokens = run_git(cwd, ['log', '--reverse', '--topo-order', '--no-merges', '--format=%H%x00%B%x00', f'{base}..HEAD']).split('\0')
+    return [(tokens[i].strip(), tokens[i + 1]) for i in range(0, len(tokens) - 1, 2) if tokens[i].strip()]
+
+
+def parse_added_lines(diff: str) -> List[tuple]:
+    """读 git diff -U0 的输出，取出每一条加进来的行和它在新文件里的行号：[(路径, 行号, 内容)]"""
+    added = []
+    path: Optional[str] = None
+    in_header = False
+    number = 0
+    for raw in diff.split('\n'):
+        if raw.startswith('diff --git '):
+            in_header = True
+            path = None
+        elif in_header and raw.startswith('+++ '):
+            path = _target_path(raw[4:])
+        elif raw.startswith('@@'):
+            in_header = False
+            match = re.search(r'\+(\d+)', raw)
+            number = int(match.group(1)) if match else 0
+        elif not in_header and path and raw.startswith('+'):
+            added.append((path, number, raw[1:]))
+            number += 1
+    return added
+
+
+def _target_path(text: str) -> Optional[str]:
+    """「+++ b/路径」里的路径；删除的文件是 /dev/null。路径里有引号、制表符这类字符时 git 会加引号转义"""
+    text = text.rstrip('\t')
+    if text == '/dev/null':
+        return None
+    if text.startswith('"') and text.endswith('"'):
+        text = _c_unquote(text[1:-1])
+    return text[2:] if text.startswith('b/') else text
+
+
+def _c_unquote(text: str) -> str:
+    """还原 git 的 C 风格转义（\\t \\n \\" \\\\ 和 \\ooo 八进制字节）"""
+    out = bytearray()
+    i = 0
+    simple = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
+    while i < len(text):
+        ch = text[i]
+        if ch == '\\' and i + 1 < len(text):
+            nxt = text[i + 1]
+            if nxt in simple:
+                out.append(simple[nxt])
+                i += 2
+                continue
+            if re.fullmatch(r'[0-7]{3}', text[i + 1:i + 4] or ''):
+                out.append(int(text[i + 1:i + 4], 8))
+                i += 4
+                continue
+        out.extend(ch.encode('utf-8'))
+        i += 1
+    return out.decode('utf-8', 'replace')

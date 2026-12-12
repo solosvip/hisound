@@ -5,6 +5,7 @@
 提交超行数或超行宽的源码；同时不能误拦：新仓库的第一次提交和第一次推送、分支上的工作、快进同步、
 用户同意的 --no-verify 行数例外、worktree 里的正常提交。远端是本机的空仓库，不联网。
 """
+import json
 import os
 import shutil
 import unittest
@@ -82,6 +83,26 @@ class GitHooksTest(unittest.TestCase):
         self.repo.put('src/wide.py', ['x = "短"'])
         self.repo.git('add', 'src/wide.py')
         ok = self.git('commit', '-q', '-m', '正常')
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+
+    def test_project_checks_run_after_the_kit_ones(self):
+        self.start()
+        self.repo.git('switch', '-q', '-c', 'feat/p')
+        guard_json = os.path.join(self.repo.dir, 'scripts', 'guard', 'guard.json')
+
+        def project_check(*command):
+            with open(guard_json, encoding='utf-8') as file:
+                raw = json.load(file)
+            raw['pre_commit_commands'] = {'说明': '测试用', '值': [list(command)]}
+            with open(guard_json, 'w', encoding='utf-8') as file:
+                json.dump(raw, file, ensure_ascii=False)
+
+        project_check('python3', '-c', 'import sys; print("本项目的检查没过"); sys.exit(3)')
+        self.repo.write('README.md', 6)
+        self.repo.git('add', 'README.md')
+        self.assertRefused(self.git('commit', '-q', '-m', '项目检查拦下'), '本项目的检查没过', '本项目自己的提交前检查没过')
+        project_check('python3', '-c', 'pass')
+        ok = self.git('commit', '-q', '-m', '项目检查通过')
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
     def test_merges_on_main(self):
