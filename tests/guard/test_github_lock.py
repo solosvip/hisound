@@ -14,15 +14,28 @@ import unittest
 
 import github_lock
 from github_lock import (LockUnknown, apply_requests, compare_lock, contract_notes, contract_problems, fetch_live_state,
-                         unfilled_items, workflow_check_names)
-from .helpers import (KIT_ROOT, PROTECTION_FIXTURE, REPO_FIXTURE, TempRepo, bin_without_gh, fill_protection_config, make_fake_gh,
-                      make_temp_dir, run)
+                         unfilled_items, workflow_check_names, workflow_file)
+from .helpers import (KIT_ROOT, PROTECTION_FIXTURE, REPO_FIXTURE, TempRepo, bin_without_gh, fill_protection_config, fixed_contract,
+                      make_fake_gh, make_temp_dir, run)
 
 KIT_CONFIG = json.loads((KIT_ROOT / 'scripts' / 'github' / 'main-protection.json').read_text(encoding='utf-8'))
-CONFIG = copy.deepcopy(KIT_CONFIG)
-CONFIG['repo'] = 'acme/demo'
-CONFIG['repoSettings']['private'] = True
-CONFIG.update(lockMain=True, lockMainNote='', localOnlyNote='')       # 套件测试不读项目自己填的值
+CONFIG = fixed_contract(KIT_CONFIG)                                     # 套件测试不读项目自己填的值
+CONFIG.update(lockMain=True, lockMainNote='', localOnlyNote='')
+# 底线：只开普通合并（合并不压缩，回退才能细到某一次提交）、合并后自动删远端分支、合并前先同步最新 main。
+# 用户定了和它不同的（比如这一阶段不改仓库设置，或项目一直用压缩合并、只留压缩合并，或检查一轮很慢、不要求先同步），
+# 约定文件照实际写，并在 repoSettingsNote 写清哪天、谁定的
+BASELINE_SETTINGS = (('allow_merge_commit', True, '关掉普通合并'), ('allow_squash_merge', False, '允许压缩合并'),
+                     ('allow_rebase_merge', False, '允许变基合并'), ('delete_branch_on_merge', True, '合并后不自动删分支'))
+
+
+def looser_settings(config):
+    settings = config['repoSettings']
+    loose = [name for key, want, name in BASELINE_SETTINGS if settings.get(key) is not want]
+    if config['protection']['required_status_checks'].get('strict') is not True:
+        loose.append('合并前不要求先同步最新 main')
+    return loose
+
+
 NO_LOCK = dict(CONFIG, lockMain=False, lockMainNote='2026-12-06 用户同意：免费账号的私有仓库上不了锁，只靠本机钩子')
 
 
@@ -35,15 +48,31 @@ class BaselineTest(unittest.TestCase):
         self.assertIs(protection['allow_force_pushes'], False)
         self.assertIs(protection['allow_deletions'], False)
         self.assertEqual(protection['required_pull_request_reviews']['required_approving_review_count'], 0)
-        self.assertIs(protection['required_status_checks']['strict'], True, '合并前必须先同步最新 main')
-        self.assertEqual(protection['required_status_checks']['checks'], [{'context': 'check', 'app_id': 15368}])
-        self.assertIs(settings['allow_merge_commit'], True)
-        self.assertIs(settings['allow_squash_merge'], False, '合并不压缩：回退才能细到某一次提交')
-        self.assertIs(settings['allow_rebase_merge'], False)
-        self.assertIs(settings['delete_branch_on_merge'], True)
+        checks = protection['required_status_checks']['checks']
+        self.assertTrue(checks, '至少一项必过检查')
+        self.assertTrue(all(c.get('context') and c.get('app_id') == 15368 for c in checks), '必过检查来自 GitHub Actions、有名字')
+        merges = ('allow_merge_commit', 'allow_squash_merge', 'allow_rebase_merge')
+        self.assertTrue(any(settings.get(key) is True for key in merges), '至少开一种合并方式，否则 PR 合不进 main')
+        loose = looser_settings(KIT_CONFIG)
+        if loose:
+            self.assertTrue(str(KIT_CONFIG.get('repoSettingsNote') or '').strip(),
+                            f'仓库设置比底线松（{"、".join(loose)}），要在 repoSettingsNote 写清哪天、谁定的')
         if KIT_CONFIG.get('lockMain', True) is not True:
-            self.assertIs(settings['private'], True, '只有免费账号的私有仓库（GitHub 不让上锁）才能约定不锁 main')
             self.assertTrue(str(KIT_CONFIG.get('lockMainNote') or '').strip(), '约定不锁 main，要写清哪天、谁同意的')
+
+    def test_looser_settings_are_named(self):
+        self.assertEqual(looser_settings(CONFIG), [], '套件的约定就是底线')
+        loose = copy.deepcopy(CONFIG)
+        loose['repoSettings'].update(allow_squash_merge=True, delete_branch_on_merge=False)
+        self.assertEqual(looser_settings(loose), ['允许压缩合并', '合并后不自动删分支'])
+        squash_only = copy.deepcopy(CONFIG)
+        squash_only['repoSettings'].update(allow_merge_commit=False, allow_squash_merge=True)
+        self.assertEqual(looser_settings(squash_only), ['关掉普通合并', '允许压缩合并'],
+                         '只用压缩合并的项目可以关掉普通合并，但和底线不同，要在 repoSettingsNote 写清谁定的')
+        no_sync = copy.deepcopy(CONFIG)
+        no_sync['protection']['required_status_checks']['strict'] = False
+        self.assertEqual(looser_settings(no_sync), ['合并前不要求先同步最新 main'],
+                         '检查一轮很慢的项目可以不要求先同步，但和底线不同，要在 repoSettingsNote 写清谁定的')
 
     def test_placeholders_are_reported_until_filled(self):
         self.assertEqual(len(unfilled_items({'repo': 'OWNER/REPO', 'repoSettings': {'private': '按实际填'}})), 2)
@@ -61,12 +90,18 @@ class BaselineTest(unittest.TestCase):
         self.assertEqual(contract_notes(CONFIG), [])
 
     def test_required_check_matches_the_workflow(self):
-        workflow = (KIT_ROOT / '.github' / 'workflows' / 'check.yml').read_text(encoding='utf-8')
-        self.assertIn('check', workflow_check_names(workflow))
-        self.assertEqual(contract_problems(KIT_CONFIG, workflow), [], '套件自带的约定和检查流程要对得上')
-        renamed = workflow.replace('\n  check:\n', '\n  verify:\n')
-        self.assertEqual(len(contract_problems(KIT_CONFIG, renamed)), 1, '检查任务改了名、约定没改，要报红')
+        workflow = (KIT_ROOT / workflow_file(KIT_CONFIG)).read_text(encoding='utf-8')
+        required = KIT_CONFIG['protection']['required_status_checks']['checks'][0]['context']
+        self.assertIn(required, workflow_check_names(workflow))
+        self.assertEqual(contract_problems(KIT_CONFIG, workflow), [], '约定和检查流程要对得上（项目留用自己的检查流程时也一样）')
+        renamed = copy.deepcopy(KIT_CONFIG)
+        renamed['protection']['required_status_checks']['checks'][0]['context'] = '没有这个任务'
+        self.assertEqual(len(contract_problems(renamed, workflow)), 1, '两边名字对不上，要报红')
         self.assertEqual(len(contract_problems(KIT_CONFIG, None)), 1, '没有检查流程，要报红')
+        self.assertEqual(workflow_file({}), '.github/workflows/check.yml', '没写 workflow 就是套件自带的检查流程')
+        own = dict(KIT_CONFIG, workflow='.github/workflows/pr-checks.yml')
+        self.assertEqual(workflow_file(own), '.github/workflows/pr-checks.yml', '项目原有的检查流程可以原样留用')
+        self.assertIn('pr-checks.yml', contract_problems(own, None)[0], '报红时说的是约定里写的那个文件')
 
     def test_workflow_check_names(self):
         text = '\n'.join([
@@ -249,10 +284,12 @@ class CommandLineTest(unittest.TestCase):
         result = self.lock('upgrade')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('按约定 main 不上锁：2026-12-06 用户同意只靠本机钩子', result.stdout)
+        self.assertIn('只允许普通合并', result.stdout, '一致的说法照约定里的合并方式说')
         self.assertNotIn('不要合并', result.stdout + result.stderr, '商定过的事不能每次开会话都拦着不让合并')
         dry = self.lock('upgrade', '--apply', '--dry-run')
         self.assertIn('PATCH repos/acme/demo', dry.stdout)
         self.assertNotIn('/protection', dry.stdout)
+        self.assertIn('main 不上锁', dry.stdout)
 
     def test_apply_dry_run_sends_nothing(self):
         dry = self.lock('ok', '--apply', '--dry-run')
@@ -260,8 +297,18 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn('PUT repos/acme/demo/branches/main/protection', dry.stdout)
         self.assertIn('"enforce_admins": true', dry.stdout)
         self.assertIn('没有发出任何请求', dry.stdout)
+        for plain in ('main 只能经 PR 改', '管理员也一样受限', '检查 check 没通过的 PR 合不进去', '分支要先同步最新的 main 才能合并',
+                      'main 不能强推、不能删除', '合并 PR 只允许普通合并，合并后自动删掉远端分支'):
+            self.assertIn(plain, dry.stdout, '预览先用大白话列出写回以后的样子，AI 原样讲给用户，不靠它自己翻译请求')
         self.assertEqual(self.calls(), [], '--dry-run 不能调用 gh')
         self.assertNotEqual(self.lock('ok', '--dry-run').returncode, 0, '--dry-run 单独用没有意义，要报错')
+
+    def test_merge_rule_follows_the_contract(self):
+        only = {'repoSettings': {'allow_merge_commit': True, 'allow_squash_merge': False, 'allow_rebase_merge': False}}
+        self.assertEqual(github_lock.merge_rule(only), '只允许普通合并')
+        several = {'repoSettings': {'allow_merge_commit': True, 'allow_squash_merge': True, 'allow_rebase_merge': True}}
+        self.assertEqual(github_lock.merge_rule(several), '允许普通合并、压缩合并、变基合并', '项目照实际约定开了几种，就不能说「只允许普通合并」')
+        self.assertEqual(github_lock.merge_rule({'repoSettings': {}}), '一种合并方式都没开')
 
     def test_report_texts(self):
         self.assertIn('一致', github_lock.report(0, []))

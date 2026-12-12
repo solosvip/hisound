@@ -95,6 +95,32 @@ class CommitReviewHookTest(unittest.TestCase):
         self.assertAsked(result, ['web/page.css（新文件）：30 行', 'src/old.py（已删除）', '7. ', 'DESIGN.md 的令牌', '4px'], '改了界面文件')
         self.assertPass(self.hook(bash('git commit -m "加页面"')), '回答后放行')
 
+    def test_project_questions_follow_the_common_ones(self):
+        guard_json = os.path.join(self.repo.dir, 'scripts', 'guard', 'guard.json')
+        with open(guard_json, encoding='utf-8') as file:
+            raw = json.load(file)
+        raw['commit_questions'] = {'说明': '测试用', '值': ['本项目第一问？', '本项目第二问？']}
+        with open(guard_json, 'w', encoding='utf-8') as file:
+            json.dump(raw, file, ensure_ascii=False)
+        line = self.stage_fresh()
+        result = self.hook(bash('git commit -m "改了 a"'))
+        self.assertAsked(result, [line, '6. ', '7. 本项目第一问？', '8. 本项目第二问？'], '项目自己的问题排在通用几问后面')
+        self.assertNotIn('9. ', result.stderr, '没改界面文件时不出现界面那一问')
+
+    def test_project_ui_question_and_ui_folders(self):
+        guard_json = os.path.join(self.repo.dir, 'scripts', 'guard', 'guard.json')
+        with open(guard_json, encoding='utf-8') as file:
+            raw = json.load(file)
+        raw['ui_question'] = {'说明': '测试用', '值': '本项目的界面问法？'}
+        raw['ui_paths'] = {'说明': '测试用', '值': ['src/draw/']}
+        with open(guard_json, 'w', encoding='utf-8') as file:
+            json.dump(raw, file, ensure_ascii=False)
+        self.repo.write('src/draw/shape.py', 12)
+        self.repo.git('add', 'src/draw/shape.py')
+        result = self.hook(bash('git commit -m "改画法"'))
+        self.assertAsked(result, ['7. 本项目的界面问法？'], '界面目录里的改动按项目自己的问法多问一句')
+        self.assertNotIn('4px', result.stderr, '项目换了问法，就不再问默认那句')
+
     def test_rule_violations_are_listed(self):
         self.repo.write('src/huge.py', 901)
         self.repo.put('src/wide.py', ['x = "' + 'word ' * 40 + '"'])

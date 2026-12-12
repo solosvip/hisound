@@ -3,15 +3,18 @@
 防的问题：大文件悄悄变长、新文件一口气超过上限、把代码压进一行绕过行数规则；
 同时不能误拦：原有长行没动、网址和长编码串、文档和第三方代码、没暂存的改动。
 """
+import json
 import os
+import re
 import shutil
 import unittest
 
 import guard_config
-from file_lines import (Change, collect_changes, count_lines, describe_change, exempt_paths, files_over_limit,
+from file_lines import (Change, collect_changes, count_lines, describe_change, files_over_limit,
                         find_violations, new_files_over_soft_line, resolve_base)
-from .helpers import TempRepo, fixed_guard_config, fixed_guard_raw, make_temp_dir
-from line_width import find_wide_lines, is_too_wide, line_width, parse_added_lines
+from .helpers import KIT_ROOT, TempRepo, fixed_guard_config, fixed_guard_raw, make_temp_dir
+from guard_git import commits_since, parse_added_lines
+from line_width import find_wide_lines, is_too_wide, line_width
 
 CONFIG = fixed_guard_config()
 
@@ -148,16 +151,31 @@ class RepoChangesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_base(self.repo.dir, 'f' * 40)
 
-    def test_exempt_commits(self):
-        self.repo.write('src/a.py', 700)
+    def test_commit_mode_compares_each_commit_with_its_parent(self):
+        self.repo.write('src/a.py', 650)
+        self.repo.put('src/new.py', [wide(170)])
         self.repo.git('add', '-A')
-        self.repo.git('commit', '-q', '-m', '对照表变长\n\n行数例外：生成的对照表（用户已同意）')
+        self.repo.git('commit', '-q', '-m', '第一个')
+        first = self.repo.git('rev-parse', 'HEAD').strip()
         self.repo.write('src/small.py', 120)
+        self.repo.git('commit', '-q', '-am', '第二个')
+        second = self.repo.git('rev-parse', 'HEAD').strip()
+        self.repo.put('src/untracked.py', [wide(170)])
+        changes = sorted((c.path, c.before, c.after) for c in collect_changes(self.repo.dir, commit=first, config=CONFIG))
+        self.assertEqual(changes, [('src/a.py', 600, 650), ('src/new.py', None, 1)], '只看这个提交自己改了什么')
+        changes = [(c.path, c.before, c.after) for c in collect_changes(self.repo.dir, commit=second, config=CONFIG)]
+        self.assertEqual(changes, [('src/small.py', 100, 120)], '工作区里还没加进 git 的文件不算进提交')
+        self.assertEqual([(w.path, w.line) for w in find_wide_lines(self.repo.dir, commit=first, config=CONFIG)], [('src/new.py', 1)])
+        self.assertEqual(find_wide_lines(self.repo.dir, commit=second, config=CONFIG), [])
+        self.repo.git('switch', '-q', '-c', 'side', self.base)
+        self.repo.write('src/side.py', 3)
         self.repo.git('add', '-A')
-        self.repo.git('commit', '-q', '-m', '普通提交')
-        exempt = exempt_paths(self.repo.dir, self.base)
-        self.assertEqual(sorted(exempt), ['src/a.py'])
-        self.assertIn('对照表变长', exempt['src/a.py'])
+        self.repo.git('commit', '-q', '-m', '旁支')
+        self.repo.git('switch', '-q', 'main')
+        self.repo.git('merge', '-q', '--no-edit', 'side')
+        subjects = [message.split('\n')[0] for _, message in commits_since(self.repo.dir, self.base)]
+        self.assertCountEqual(subjects, ['第一个', '第二个', '旁支'], '合并提交本身不算，它带进来的提交各查各的')
+        self.assertLess(subjects.index('第一个'), subjects.index('第二个'), '从早到晚')
 
     def test_width_staged(self):
         self.repo.put('src/short.py', ['# 只有短行'])
@@ -191,6 +209,114 @@ class RepoChangesTest(unittest.TestCase):
         self.repo.put('src/untracked.py', [wide(170)])
         found = find_wide_lines(self.repo.dir, base=self.base, config=CONFIG)
         self.assertEqual([(w.path, w.line) for w in found], [('src/untracked.py', 1)], '还没加进 git 的新文件也查')
+
+
+
+class LinesOnlyTest(unittest.TestCase):
+    """检查入口给了基准时逐个提交查（--lines-only 只查行数和行宽，部署、发版前和上次上线的版本对账用，几秒钟跑完）。
+    防的问题：绕过提交前检查（--no-verify）的提交，一路带到线上没人发现；合并不压缩，每个提交都会留在 main 上"""
+
+    def setUp(self):
+        self.repo = TempRepo(make_temp_dir('guard-lines-only-'), {'src/big.py': 600})
+        self.addCleanup(shutil.rmtree, self.repo.dir, True)
+        entry = os.path.join(self.repo.dir, 'scripts', 'check.py')
+        shutil.copy2(str(KIT_ROOT / 'scripts' / 'check.py'), entry)
+        self.base = self.repo.git('rev-parse', 'HEAD').strip()
+
+    def check(self):
+        return self.repo.run(['python3', '-B', 'scripts/check.py', '--base', self.base, '--lines-only'])
+
+    def test_only_the_two_line_rules_run(self):
+        result = self.check()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('文件行数', result.stdout)
+        self.assertIn('行宽', result.stdout)
+        self.assertNotIn('自动测试', result.stdout, '测试和项目自己的检查留给 CI，这里不跑')
+
+    def test_each_commit_is_held_to_the_rules(self):
+        self.repo.write('src/big.py', 620)
+        self.repo.git('commit', '-q', '--no-verify', '-am', '先加长')
+        self.repo.write('src/big.py', 600)
+        self.repo.git('commit', '-q', '-am', '再缩回去')
+        result = self.check()
+        self.assertEqual(result.returncode, 1, '合并不压缩，main 上每个提交都是回退点：中间那个提交让大文件变长，照样要拦')
+        self.assertIn('先加长', result.stdout, '点名是哪个提交')
+        self.assertNotIn('再缩回去', result.stdout)
+
+    def test_exception_covers_only_its_own_commit(self):
+        self.repo.write('src/big.py', 620)
+        self.repo.put('src/wide.py', [wide(200)])
+        self.repo.git('add', '-A')
+        self.repo.git('commit', '-q', '--no-verify', '-m', '对照表变长\n\n行数例外：生成的对照表（用户已同意）')
+        passed = self.check()
+        self.assertEqual(passed.returncode, 0, passed.stdout)
+        self.assertIn('对照表变长', passed.stdout, '放行的例外也点名列出来')
+        self.repo.write('src/big.py', 630)
+        self.repo.git('commit', '-q', '--no-verify', '-am', '顺手又加长')
+        failed = self.check()
+        self.assertEqual(failed.returncode, 1, '例外只管写着它的那个提交，后面的提交照查')
+        self.assertIn('顺手又加长', failed.stdout)
+
+    def test_uncommitted_changes_count_too(self):
+        self.repo.write('src/big.py', 610)
+        result = self.check()
+        self.assertEqual(result.returncode, 1, '本机跑时，还没提交的改动也查')
+        self.assertIn('还没提交的改动', result.stdout)
+
+    def test_a_secret_in_an_earlier_commit_is_found(self):
+        token = 'gh' + 'p_' + 'a1B2' * 9
+        self.repo.put('src/b.py', [f'TOKEN = "{token}"'])
+        self.repo.git('add', '-A')
+        self.repo.git('commit', '-q', '-m', '带了密钥')
+        self.repo.put('src/b.py', ['TOKEN = ""'])
+        self.repo.git('commit', '-q', '-am', '删掉密钥')
+        result = self.repo.run(['python3', '-B', 'scripts/check.py', '--base', self.base])
+        content = result.stdout.split('✗ 不该提交的内容')
+        self.assertEqual(len(content), 2, '后面的提交删掉了，密钥还在 main 的历史里：' + result.stdout)
+        self.assertIn('带了密钥', content[1].split('\n✓')[0].split('\n✗')[0])
+
+    def test_bypassed_commits_are_caught(self):
+        self.repo.write('src/big.py', 620)
+        self.repo.git('commit', '-q', '--no-verify', '-am', '绕过提交前检查')
+        self.assertEqual(self.check().returncode, 1, '超过 500 行的文件又变长，要拦下')
+        self.repo.git('commit', '-q', '--allow-empty', '-m', '行数例外：拆开要先改调用方（用户已同意）')
+        self.assertEqual(self.check().returncode, 1, '例外要写在改到那个文件的提交里，空提交不算')
+
+
+class TestDirsTest(unittest.TestCase):
+    """检查入口「自动测试」那一步跑哪几个目录下的 unittest（guard.json 的 test_dirs，默认 tests）。
+    防的问题：项目自己的测试要特别的运行环境（模块搜索路径、依赖），已经由「本项目自己的检查」跑过，
+    套件这一步再从 tests 整个跑一遍，就会报错或跑两遍"""
+
+    def setUp(self):
+        self.repo = TempRepo(make_temp_dir('guard-test-dirs-'), {})
+        self.addCleanup(shutil.rmtree, self.repo.dir, True)
+        shutil.copy2(str(KIT_ROOT / 'scripts' / 'check.py'), os.path.join(self.repo.dir, 'scripts', 'check.py'))
+        self.repo.put('tests/__init__.py', [''])
+        self.repo.put('tests/guard/__init__.py', [''])
+        self.repo.put('tests/guard/test_kit.py', ['import unittest', '', '', 'class KitTest(unittest.TestCase):',
+                                                  '    def test_ok(self):', '        pass'])
+        self.repo.put('tests/test_project.py', ['import module_only_on_the_project_path  # noqa: F401'])
+
+    def step_result(self, test_dirs=None):
+        if test_dirs is not None:
+            path = os.path.join(self.repo.dir, 'scripts', 'guard', 'guard.json')
+            with open(path, encoding='utf-8') as file:
+                raw = json.load(file)
+            raw['test_dirs'] = {'说明': '测试用', '值': test_dirs}
+            with open(path, 'w', encoding='utf-8') as file:
+                json.dump(raw, file, ensure_ascii=False)
+        output = self.repo.run(['python3', '-B', 'scripts/check.py']).stdout
+        # 从这一步的标题行（✓ 或 ✗ 开头）取起；别的步骤的提醒里也可能提到「自动测试」
+        return output[re.search(r'^[✓✗] 自动测试', output, re.M).start():]
+
+    def test_by_default_everything_under_tests_runs(self):
+        self.assertTrue(self.step_result().startswith('✗'), '默认跑 tests 下全部，项目那份要的模块找不到，报红')
+
+    def test_only_the_listed_folders_run(self):
+        step = self.step_result(['tests/guard'])
+        self.assertTrue(step.startswith('✓'), step)
+        self.assertIn('Ran 1 test', step, '只跑了 tests/guard 那一条')
 
 
 if __name__ == '__main__':

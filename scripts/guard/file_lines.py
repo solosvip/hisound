@@ -1,8 +1,9 @@
-"""文件行数规则的唯一实现（AGENTS.md B 段「行数是硬底线」一条）。
+"""文件行数规则的唯一实现（AGENTS.md E 段：检查管住的规矩写在报错里）。
 
 规则：任何源码文件不得超过上限（默认 900 行）；已经超过「只许变短线」（默认 500 行）的文件只许变短；
 新文件只受上限约束（新文件过了 500 行是否该拆，交给提交前拷问去问 AI，机器不替它判断）。
-用户同意的例外：提交说明里写一行「行数例外：原因」，对比基准提交（CI）时放过那个提交改到的文件。
+用户同意的例外：提交说明里写一行「行数例外：原因」，用 git commit --no-verify 提交（跳过提交前检查）；
+CI 逐个提交查时，这个提交不查行数和行宽，它前后的提交照查。
 git 提交前检查、提交前拷问钩子、CI 检查入口都调这里，规则只写这一份。数字在 scripts/guard/guard.json。
 """
 from __future__ import annotations
@@ -10,12 +11,12 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from typing import Dict, List, NamedTuple, Optional, Set
+from typing import List, NamedTuple, Optional
 
 import guard_config
-from guard_git import empty_tree, has_commit, list_files, parse_name_status, run_git, split_z
+from guard_git import diff_against, has_commit, list_files, parse_name_status, run_git, split_z
 
-EXEMPT_MARK = re.compile(r'^行数例外[:：]\s*\S', re.MULTILINE)
+EXEMPT_MARK = re.compile(r'^行数例外[:：]\s*\S.*$', re.MULTILINE)
 
 
 class Change(NamedTuple):
@@ -46,22 +47,19 @@ def resolve_base(cwd, base: str) -> str:
     return base
 
 
-def collect_changes(cwd, staged: bool = False, base: str = '', config=None) -> List[Change]:
-    """列出改动过的源码文件，以及每个文件改前、改后的行数。两种口径：
+def collect_changes(cwd, staged: bool = False, base: str = '', config=None, commit: str = '') -> List[Change]:
+    """列出改动过的源码文件，以及每个文件改前、改后的行数。三种口径：
 
     - staged=True：暂存区对比上一个提交（git 提交前检查、提交前拷问）
-    - base=提交：工作区对比这个提交，含还没加进 git 的新文件（CI；CI 里工作区就是要合并的结果）
+    - commit=提交：这个提交对比它的上一个提交（CI 逐个提交查）
+    - base=提交：工作区对比这个提交，含还没加进 git 的新文件（本机查还没提交的改动）
     改名的文件按原文件比，删掉的文件不算。
     """
     config = config or guard_config.load()
-    if staged:
-        base_rev = 'HEAD' if has_commit(cwd, 'HEAD') else empty_tree(cwd)
-        diff_args = ['--cached', base_rev]
-    else:
-        base_rev = base if base and has_commit(cwd, base) else empty_tree(cwd)
-        diff_args = [base_rev]
+    diff_args = diff_against(cwd, staged, base, commit)
+    base_rev = diff_args[1] if staged else diff_args[0]
     entries = parse_name_status(run_git(cwd, ['diff', '--name-status', '-z', '-M', '--no-ext-diff', *diff_args]))
-    if not staged:
+    if not staged and not commit:
         for path in split_z(run_git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])):
             entries.append({'status': 'A', 'path': path, 'old_path': None})
 
@@ -71,8 +69,9 @@ def collect_changes(cwd, staged: bool = False, base: str = '', config=None) -> L
             continue
         before_path = None if entry['status'] == 'A' else (entry['old_path'] or entry['path'])
         before = _read_blob(cwd, f'{base_rev}:{before_path}') if before_path else None
-        if staged:
-            after = _read_blob(cwd, f':{entry["path"]}')
+        if staged or commit:
+            # 暂存区里的写成「:路径」，提交里的写成「提交号:路径」
+            after = _read_blob(cwd, f'{commit}:{entry["path"]}')
         else:
             after = _read_file(cwd, entry['path'])
         if after is None:
@@ -112,22 +111,10 @@ def files_over_limit(cwd, config=None) -> List[Change]:
     return found
 
 
-def exempt_paths(cwd, base: str) -> Dict[str, str]:
-    """base 之后的提交里，提交说明写了「行数例外：原因」的，它们改到的文件 → 那个提交的标题"""
-    if not base:
-        return {}
-    exempt: Dict[str, str] = {}
-    log = run_git(cwd, ['log', '--no-merges', '--format=%H%x00%B%x00', f'{base}..HEAD'])
-    tokens = log.split('\0')
-    for i in range(0, len(tokens) - 1, 2):
-        commit, message = tokens[i].strip(), tokens[i + 1]
-        if not commit or not EXEMPT_MARK.search(message):
-            continue
-        subject = message.strip().split('\n', 1)[0]
-        touched: Set[str] = set(split_z(run_git(cwd, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '-M', commit])))
-        for path in touched:
-            exempt.setdefault(path, f'{commit[:7]} {subject}')
-    return exempt
+def exemption(message: str) -> Optional[str]:
+    """提交说明里写着的「行数例外：原因」那一行；没写返回 None"""
+    match = EXEMPT_MARK.search(message)
+    return match.group(0).strip() if match else None
 
 
 def describe_change(change: Change) -> str:
@@ -141,7 +128,7 @@ def describe_change(change: Change) -> str:
 def rule_text(config=None) -> str:
     config = config or guard_config.load()
     return (f'规则：任何源码文件不得超过 {config.line_limit} 行；已超过 {config.shrink_only_from} 行的文件只许变短'
-            '（AGENTS.md B 段）。\n先按职责拆开再提交；确需例外，先向用户说明原因与影响，取得明确同意后，'
+            '（AGENTS.md E 段）。\n先按职责拆开再提交；确需例外，先向用户说明原因与影响，取得明确同意后，'
             '在提交说明里写一行「行数例外：原因（用户已同意）」，并用 git commit --no-verify 提交。')
 
 

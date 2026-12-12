@@ -147,7 +147,10 @@ class MainGuardHookTest(unittest.TestCase):
         guard_dir = os.path.join(self.repo.dir, 'scripts', 'guard')
         away = os.path.join(self.temp, 'guard-away')
         shutil.move(guard_dir, away)
-        for name, event, _, command, env in configured:
+        # 只看套件自己的钩子：项目另接的钩子（比如它自己的合并闸门）不归套件管，临时仓库里也没有它的脚本
+        kit_hooks = [entry for entry in configured if 'scripts/guard/' in entry[3]]
+        self.assertTrue(kit_hooks)
+        for name, event, _, command, env in kit_hooks:
             result = run(['sh', '-c', command], self.repo.dir, payload, env)
             self.assertEqual(result.returncode, 0, f'{name} 的 {event} 钩子在没装护栏的分支上要放行：{result.stderr}')
         shutil.move(away, guard_dir)

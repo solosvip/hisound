@@ -15,7 +15,7 @@
 （session_start.py）都只读核对一遍，同时核对本机 git 钩子已启用。
 以约定文件为准而不是「看着像锁了」：GitHub 上多出一条没登记的必过检查也算不一致，
 这样改锁的人必须同时改约定文件，而改约定文件要经 PR。
-免费账号下的私有仓库 GitHub 不让上锁：用户同意只靠本机钩子把关后，约定文件写 lockMain: false 和 lockMainNote，
+免费账号下的私有仓库 GitHub 不让上锁，或用户定了不给 main 上锁：用户同意只靠本机钩子把关后，约定文件写 lockMain: false 和 lockMainNote，
 体检就只核对仓库设置和本机钩子，不再每次报「锁不对」。用户定了先不建 GitHub 仓库时写 localOnlyNote，
 没有远端期间体检只核对本机钩子，不再每次报「约定没填好」。
 """
@@ -36,7 +36,7 @@ from guard_git import toplevel, try_git  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / 'scripts' / 'github' / 'main-protection.json'
-WORKFLOW_PATH = ROOT / '.github' / 'workflows' / 'check.yml'
+DEFAULT_WORKFLOW = '.github/workflows/check.yml'
 HOOKS_DIR = '.githooks'
 GH_TIMEOUT = 10
 
@@ -69,7 +69,8 @@ SETTING_NAMES = {
 }
 
 
-NO_LOCK_TEXT = ('一致（按约定 main 不上锁：{note}；只允许普通合并；本机 git 钩子已启用）。'
+LOCKED_TEXT = '一致（main 只能经 PR 改动、必须通过检查、管理员同样受限、禁止强推和删除；{merges}；本机 git 钩子已启用）。'
+NO_LOCK_TEXT = ('一致（按约定 main 不上锁：{note}；{merges}；本机 git 钩子已启用）。'
                 'main 只靠本机钩子把关，照样不在 main 上提交、不推 main，走分支和 PR。')
 LOCAL_ONLY_TEXT = ('按约定还没建 GitHub 仓库（{note}），没有锁可核对；本机 git 钩子已启用，main 只靠本机钩子把关。'
                    '建了仓库后清空约定文件里的 localOnlyNote，照 AGENTS.md H 段写的补齐。')
@@ -83,8 +84,13 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
 
+def workflow_file(config: dict) -> str:
+    """必过检查所在的检查流程文件（相对项目根）。约定文件写了 workflow 用它，没写是套件自带的 check.yml"""
+    return config.get('workflow') or DEFAULT_WORKFLOW
+
+
 def lock_main(config: dict) -> bool:
-    """约定要不要给 main 上锁。没写默认要锁；只有免费账号的私有仓库、经用户同意，才约定成不锁"""
+    """约定要不要给 main 上锁。没写默认要锁；免费账号的私有仓库，或用户定了不上锁，经用户同意才约定成不锁"""
     return config.get('lockMain', True) is not False
 
 
@@ -220,9 +226,9 @@ def contract_problems(config: dict, workflow_text: Optional[str]) -> List[str]:
     checks = config.get('protection', {}).get('required_status_checks', {}).get('checks', [])
     required = [check.get('context') for check in checks]
     if workflow_text is None:
-        return ['.github/workflows/check.yml 不存在：main-protection.json 要求的必过检查永远不会出现，PR 合不进去']
+        return [f'{workflow_file(config)} 不存在：main-protection.json 要求的必过检查永远不会出现，PR 合不进去']
     names = workflow_check_names(workflow_text)
-    return [f'main-protection.json 要求必须通过的检查「{name}」，在 .github/workflows/check.yml 里找不到同名的检查任务'
+    return [f'main-protection.json 要求必须通过的检查「{name}」，在 {workflow_file(config)} 里找不到同名的检查任务'
             f'（现有：{"、".join(sorted(names)) or "没有"}）。GitHub 会一直等一个不会出现的检查，PR 永远合不进去；两边改成同一个名字'
             for name in required if name not in names]
 
@@ -298,10 +304,46 @@ def apply_requests(config: dict) -> List[Tuple[str, str, dict]]:
     return requests
 
 
+def merge_rule(config: dict) -> str:
+    """约定允许哪几种合并，说成一句话：只开普通合并是「只允许普通合并」，开了几种就一一列出"""
+    settings = config.get('repoSettings') or {}
+    kinds = [name for key, name in (('allow_merge_commit', '普通合并'), ('allow_squash_merge', '压缩合并'),
+                                    ('allow_rebase_merge', '变基合并')) if settings.get(key)]
+    if not kinds:
+        return '一种合并方式都没开'
+    return ('只允许' if len(kinds) == 1 else '允许') + '、'.join(kinds)
+
+
+def plain_summary(config: dict) -> List[str]:
+    """写回以后是什么样，用大白话一条一句，--apply 前讲给用户听。从约定文件算出来，不另写一份"""
+    settings = config['repoSettings']
+    lines = [f'合并 PR {merge_rule(config)}'
+             + ('，合并后自动删掉远端分支' if settings.get('delete_branch_on_merge') else '')]
+    if not lock_main(config):
+        return lines + [f'main 不上锁（{str(config.get("lockMainNote") or "").strip()}），只靠本机 git 钩子把关']
+    protection = config['protection']
+    reviews = protection.get('required_pull_request_reviews')
+    if reviews is not None:
+        count = reviews.get('required_approving_review_count') or 0
+        lines.append('main 只能经 PR 改，谁都不能直接提交或推送' + (f'，要 {count} 个人批准' if count else '，不需要别人批准'))
+    if protection.get('enforce_admins'):
+        lines.append('管理员也一样受限（用户自己的账号和 AI 用的是同一个）')
+    checks = protection.get('required_status_checks')
+    if checks:
+        names = '、'.join(str(item.get('context')) for item in checks.get('checks') or [])
+        lines.append(f'检查 {names} 没通过的 PR 合不进去')
+        if checks.get('strict'):
+            lines.append('分支要先同步最新的 main 才能合并')
+    banned = [name for key, name in (('allow_force_pushes', '强推'), ('allow_deletions', '删除')) if not protection.get(key)]
+    if banned:
+        lines.append('main 不能' + '、不能'.join(banned))
+    return lines
+
+
 # ───────────── 流程：核对 / 写回 ─────────────
 
 def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Optional[Path] = None) -> Tuple[int, List[str]]:
-    """返回 (退出码, 内容)：0 一致 []（按约定不锁 main、还没建仓库时是 [说明]）；1 不对 [问题…]；2 没能核对 [原因]"""
+    """返回 (退出码, 内容)：0 一致 [说明]（说明里带约定允许的合并方式）；1 不对 [问题…]；2 没能核对 [原因]"""
     try:
         config = load_config(config_path or root / 'scripts' / 'github' / 'main-protection.json')
         local_note = str(config.get('localOnlyNote') or '').strip()
@@ -324,14 +366,16 @@ def check(root: Path = ROOT, run_gh: RunGh = default_run_gh, config_path: Option
     problems = compare_lock(config, live['repo'], live['protection'], hooks_path, live['note'])
     if problems:
         return 1, problems
-    return 0, [] if lock_main(config) else [NO_LOCK_TEXT.format(note=str(config['lockMainNote']).strip())]
+    if lock_main(config):
+        return 0, [LOCKED_TEXT.format(merges=merge_rule(config))]
+    return 0, [NO_LOCK_TEXT.format(note=str(config['lockMainNote']).strip(), merges=merge_rule(config))]
 
 
 def report(code: int, detail: List[str]) -> str:
     if code == 0 and detail:
         return 'GitHub 锁体检：' + detail[0]
     if code == 0:
-        return 'GitHub 锁体检：一致（main 只能经 PR 改动、必须通过检查、管理员同样受限、禁止强推和删除；只允许普通合并；本机 git 钩子已启用）。'
+        return 'GitHub 锁体检：' + LOCKED_TEXT.format(merges='只允许普通合并')
     if code == 2:
         reason = detail[0] if detail else '原因不明'
         return f'GitHub 锁体检：没能核对（{reason}）。不影响开工；条件具备后可运行 python3 scripts/guard/github_lock.py 再核对。'
@@ -351,7 +395,10 @@ def apply(dry_run: bool, root: Path = ROOT, run_gh: RunGh = default_run_gh) -> i
         print('约定文件还没填好，不能写回：' + '；'.join(unfilled))
         return 2
     requests = apply_requests(config)
-    print('将要发给 GitHub 的请求：')
+    print('写回以后会是这样（先把这几条原样讲给用户，用户同意了再去掉 --dry-run 执行）：')
+    for number, line in enumerate(plain_summary(config), 1):
+        print(f'  {number}. {line}')
+    print('\n将要发给 GitHub 的请求：')
     for method, path, body in requests:
         print(f'{method} {path}\n{json.dumps(body, ensure_ascii=False, indent=2)}\n')
     if dry_run:

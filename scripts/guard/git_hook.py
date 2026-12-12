@@ -2,7 +2,10 @@
 """git 自己的钩子的入口：.githooks/ 下的三个脚本都只有一行，调这里并带上钩子名。
 
 git 的钩子不挑工具、不挑窗口——手动提交、任何 AI、会话钩子没生效的窗口都要经过，是会话钩子之外的第二道：
-  pre-commit          暂存的源码违反行数或行宽规则就拒绝（规则在 file_lines.py、line_width.py）。
+  pre-commit          暂存的源码违反行数或行宽规则就拒绝（规则在 file_lines.py、line_width.py）；
+                      暂存的改动里有密钥、调试标记、删了留档文件也拒绝（规则在 commit_rules.py）。
+                      这几项过了，再按顺序跑本项目自己的几秒钟检查（guard.json 的 pre_commit_commands），一条没过就拒绝。
+                      本项目的检查写在 guard.json 里，不写进 .githooks/pre-commit：套件测试拿项目的 .githooks 在临时仓库里跑。
                       用户同意的行数例外靠 git commit --no-verify 绕开它（见 file_lines.py 开头）。
   prepare-commit-msg  当前分支是 main 就拒绝新建提交，普通提交、--amend、合并提交都算。
                       不放在 pre-commit：--no-verify 绕得开 pre-commit，绕不开这里。
@@ -14,10 +17,12 @@ git 的钩子不挑工具、不挑窗口——手动提交、任何 AI、会话�
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # 用 python3 -I 启动时也找得到同目录的模块
 
+import commit_rules  # noqa: E402
 import guard_config  # noqa: E402
 from file_lines import collect_changes, describe_change, find_violations, rule_text as lines_rule  # noqa: E402
 from guard_git import current_branch, has_commit  # noqa: E402
@@ -44,9 +49,28 @@ def pre_commit(cwd: str) -> int:
         if len(wide) > SHOWN_WIDE_LINES:
             out.append(f'  ……还有 {len(wide) - SHOWN_WIDE_LINES} 行')
         out.append(width_rule(config))
+    content = commit_rules.find_problems(cwd, staged=True, config=config)
+    if content:
+        out.append('【提交前检查】暂存的改动里有不该提交的东西：')
+        out += [f'  {problem}' for problem in content[:SHOWN_WIDE_LINES]]
+        out.append(commit_rules.rule_text())
     if out:
         sys.stderr.write('\n'.join(out) + '\n')
         return 1
+    return project_checks(cwd, config.pre_commit_commands)
+
+
+def project_checks(cwd: str, commands) -> int:
+    """套件那几项过了，再按顺序跑本项目自己的提交前检查（guard.json 的 pre_commit_commands），一条没过就拦下"""
+    for command in commands:
+        try:
+            code = subprocess.run(command, cwd=cwd).returncode
+        except OSError as error:
+            sys.stderr.write(f'【提交前检查】本项目的检查「{" ".join(command)}」没法运行：{error}\n')
+            return 1
+        if code != 0:
+            sys.stderr.write(f'【提交前检查】本项目的检查「{" ".join(command)}」没通过（退出码 {code}），照上面的输出改完再提交。\n')
+            return 1
     return 0
 
 
