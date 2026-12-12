@@ -136,10 +136,10 @@ hiSound 会从这个文件夹（含子文件夹）里给每首歌随机分一张
 python3 scripts/check.py
 ```
 
-一条命令跑全部检查：文件行数、行宽、文档登记、规则文件、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
+一条命令跑全部检查：文件行数、行宽、不该提交的内容（像密钥的字串、忘了删的调试标记、删了留档的规格工单和架构决策）、文档登记、规则文件、会话钩子登记、主线锁约定、设计规范（见下一节）、自动测试（测试会临时启动一个服务，用一个假曲库去问它）、
 页面测试（`tests/web/`，要 Node 和 Chrome：用无头 Chrome 打开新页面来测，`tests/web/harness.mjs` 是底座）、Mac App 的编译和 Swift 测试（`app/`，要 Xcode）。需要在 git 仓库里运行。每个 PR 在 GitHub 上自动跑同一条命令（`.github/workflows/check.yml`），平时不用在本机跑。
 
-本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
+本机提交时有 git 钩子把关（`.githooks/`）：拦超长的文件和行、像密钥的字串，不许直接在 main 上提交或推送 main。克隆后执行一次 `git config core.hooksPath .githooks` 启用；用 Claude Code 打开项目时会自动启用。
 
 ## 设计规范
 
