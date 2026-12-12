@@ -63,7 +63,7 @@
 > 只记本项目特有的；踩坑写成的禁令追加在最后一项。
 - 技术栈与运行环境：后端是 Python 3 标准库（`server/server.py`，只监听 127.0.0.1，无第三方依赖）；界面是 `web/index.html` 加 `web/app/` 下按职责分开的脚本（原生 HTML/CSS/JS，无构建步骤）；波形用 ffmpeg 生成；目前只支持 macOS（用到 `open -R`、`sips`）。启动：`python3 -I server/server.py <曲库目录>`，浏览器开 http://127.0.0.1:4391/。
   Mac App 在 `app/`（Swift 包，AppKit + WKWebView 套同一个网页，用程序文件夹里的服务和网页，ADR-0001），`python3 scripts/app/build_app.py` 做成 hiSound.app。
-- 目录结构与分层：`server/` 本机小服务；`web/` 界面；`data/` 运行记录与缓存（本机设置、星标、情绪、封面池的分配和副本、缩略图、波形；只属于使用者本人，不进仓库）；`scripts/`、`tests/`、`.githooks/`、`.github/`、`.claude/`、`.codex/` 是检查与护栏，`scripts/ask/` 是问答台。
+- 目录结构与分层：`server/` 本机小服务；`web/` 界面；`data/` 运行记录与缓存（本机设置、星标、情绪、封面池的分配和副本、缩略图、波形；只属于使用者本人，不进仓库）；`scripts/`、`tests/`、`.githooks/`、`.github/`、`.claude/`、`.codex/` 是检查与护栏。
 - 命名：代码、文件名、目录名用英文；界面上给用户看的文字用中文。曲库里 `歌曲详情.json` 的中文字段名是数据格式，不改。
 - 重启与验证方式：改 `server/` 下的 Python 要重启服务（先停掉占 4391 端口的旧进程再启动），由 AI 重启并确认新代码生效；改 `web/` 刷新页面即可。
   维护者开着 Mac App 时照样这样做：App 等三秒，接上新开的服务（没人开就自己用程序文件夹里的新代码启动）。改 `app/` 的 Swift 要重做 App，交维护者重开。

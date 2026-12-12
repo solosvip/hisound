@@ -154,17 +154,6 @@ python3 scripts/design/build_tokens.py   # 改了 DESIGN.md 之后运行：重�
 - 检查入口会查三件事：`tokens.css` 是不是由最新的 DESIGN.md 生成的；样式里有没有写死的颜色和尺寸（`scripts/design/check_style.py`）；
   Google 官方工具（`@google/design.md`，要联网）查 DESIGN.md 的格式和每个零件的文字对比度（`scripts/design/lint_design.py`）。
 
-## 问答台
-
-开发中要维护者拍板的事、要比的设计方案、要亲手验收的项目，AI 都做成本机网页：
-
-```bash
-python3 scripts/ask/ask.py open <页名>   # 打印本机和手机（Tailscale）地址
-python3 scripts/ask/ask.py wait <页名>   # 等维护者点「交给 AI」，然后打印答案
-```
-
-页面放在 `项目测试文件/交换区/问答台/<页名>/`（不进仓库），写法照 `scripts/ask/example.json`。
-
 ## 隐私
 
 音乐、封面和你的记录都留在你自己的电脑上，仓库里不包含任何音乐或封面图片。

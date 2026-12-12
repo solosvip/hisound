@@ -160,31 +160,6 @@ export async function startServer(songs, { coverPool, shazam = {}, jianying, sfx
   }
 }
 
-/** 起一个问答台（scripts/ask），页都放在临时文件夹里：pages 是 { 页名: { 'page.json': 内容, 其他文件名: 内容 } }。
-    返回 { url, home 临时文件夹, stop() }。问答台要从自己的文件夹里找模块，所以不加 -I。 */
-export async function startAsk(pages) {
-  const home = mkdtempSync(join(tmpdir(), 'hisound-ask-'));
-  try {
-    for (const [name, files] of Object.entries(pages)) {
-      mkdirSync(join(home, name));
-      for (const [file, body] of Object.entries(files)) writeFileSync(join(home, name, file), typeof body === 'string' ? body : JSON.stringify(body));
-    }
-    const { proc, url } = await launchServer((port) => [join(ROOT, 'scripts', 'ask', 'ask.py'), 'serve', '--port', String(port)],
-      { ...process.env, ASK_HOME: home }, '/api/pages');
-    return {
-      url,
-      home,
-      async stop() {
-        await stopProcess(proc);
-        removeTemp(home);
-      },
-    };
-  } catch (error) {
-    removeTemp(home);
-    throw error;
-  }
-}
-
 /** 开一个无头 Chrome，返回一个页面：goto、run（在页面里算一个表达式）、waitFor、click、type、key、mouse、clickAt、screenshot、failRequests、close。
     errors 里攒着页面上没接住的脚本错误，测试结束时应该是空的。开不起来时 Chrome 已经关掉、临时资料夹已经清掉。 */
 export async function openPage({ width = 1440, height = 900 } = {}) {
